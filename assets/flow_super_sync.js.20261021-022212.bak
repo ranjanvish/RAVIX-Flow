@@ -1,0 +1,364 @@
+// Additive Flow HUD and direct action layer. Existing agent handlers remain untouched.
+(() => {
+  if (typeof globalThis.__FLOW_SUPER_SYNC_UNLOAD__ === 'function') globalThis.__FLOW_SUPER_SYNC_UNLOAD__();
+  if (globalThis.__FLOW_GOD_EYE_OBSERVER__) try { globalThis.__FLOW_GOD_EYE_OBSERVER__.disconnect(); } catch {}
+  if (globalThis.__FLOW_GOD_EYE_INTERVAL__) clearInterval(globalThis.__FLOW_GOD_EYE_INTERVAL__);
+  globalThis.__FLOW_SUPER_SYNC_LOADED__ = '6.0.0';
+  const hub = 'http://127.0.0.1:17841';
+  const targetRegistry = new Map();
+  let previousMatrix = null;
+  let latestGodEyeReport = '';
+  const wiretap = {lastApiEvent:'NO_NETWORK_EVENT',lastPolicyCode:'NONE',lastEventUtc:''};
+  const onNetworkMessage=event=>{
+    if(event.source!==window||event.origin!==location.origin||event.data?.source!=='flow-god-eye-network-v6') return;
+    const data=event.data;
+    if(!Number.isInteger(data.status)||!/^([A-Z_]+)$/.test(data.code||'')) return;
+    wiretap.lastApiEvent=data.status>=400?`HTTP_${data.status}_ERROR`:data.code==='NONE'?'API_OK':data.code;
+    wiretap.lastPolicyCode=data.code;
+    wiretap.lastEventUtc=data.eventUtc;
+    publish();
+  };
+  window.addEventListener('message',onNetworkMessage);
+  function visiblyRendered(el,minW=14,minH=14) {
+    if(!el?.getBoundingClientRect) return false;
+    const st=getComputedStyle(el),r=el.getBoundingClientRect();
+    return st.display!=='none' && st.visibility!=='hidden' && Number(st.opacity)!==0 && r.width>=minW && r.height>=minH;
+  }
+  function mediaDna(el) {
+    const r=el.getBoundingClientRect(),w=el.naturalWidth||el.videoWidth||r.width,h=el.naturalHeight||el.videoHeight||r.height;
+    const ratio=h ? w/h>1.2?'16:9':w/h<.85?'9:16':'1:1' : 'UNK';
+    try {
+      const c=document.createElement('canvas');c.width=c.height=8;
+      const ctx=c.getContext('2d');ctx.drawImage(el,0,0,8,8);
+      const data=ctx.getImageData(0,0,8,8).data;let lum=0;
+      for(let i=0;i<data.length;i+=4) lum+=.299*data[i]+.587*data[i+1]+.114*data[i+2];
+      lum=Math.round(lum/64);return `${ratio}|${lum<25?'DARK':lum>215?'BRIGHT':'BALANCED'}(L:${lum})`;
+    } catch {return `${ratio}|READY`;}
+  }
+  function detectAllCenterGridCards() {
+    const close=findAgentDrawerCloseButton();
+    const drawerLeft=close ? innerWidth*.62 : innerWidth;
+    const seen=new Set(),found=[];
+    for(const media of document.querySelectorAll('video,img')) {
+      if(!visiblyRendered(media,65,65)) continue;
+      const mr=media.getBoundingClientRect();
+      if(mr.left<75||mr.top<60||mr.left>=drawerLeft-10) continue;
+      let card=media.closest('[data-card-id],.asset-card,[role="gridcell"],.media-card,figure,article');
+      if(!card) {
+        let parent=media.parentElement;
+        while(parent&&parent!==document.body) {
+          const r=parent.getBoundingClientRect();
+          if(r.width>600) break;
+          if(r.width>=80&&r.width<=520&&r.height>=90&&r.height<=680) card=parent;
+          parent=parent.parentElement;
+        }
+      }
+      card=card||media.parentElement||media;
+      if(seen.has(card)) continue;seen.add(card);
+      const r=card.getBoundingClientRect(),name=(card.innerText||media.getAttribute('alt')||'Untitled').trim().replace(/\s+/g,' ').replace(/^(image|video)\s+(?=Scene\s+\d)/i,'').slice(0,55);
+      found.push({el:card,mediaEl:media,top:r.top,left:r.left,name,type:media.tagName==='VIDEO'||!!card.querySelector('video')?'VIDEO':'IMAGE',selected:selected(card),status:/generating|loading|creating|%/i.test(name)||!!card.querySelector('[role="progressbar"],.spinner,.shimmer')?'GENERATING':'READY',dna:mediaDna(media)});
+    }
+    found.sort((a,b)=>Math.abs(a.top-b.top)>35?a.top-b.top:a.left-b.left);
+    found.forEach((c,i)=>{c.index=i;c.targetId=`@card_${i}`;targetRegistry.set(c.targetId,c.el);});
+    return found;
+  }
+  const cards = () => detectAllCenterGridCards().map(c=>c.el);
+  const visible = el => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+  const label = el => `${el.getAttribute('aria-label')||''} ${el.getAttribute('title')||''} ${el.innerText||''}`.trim().toLowerCase();
+  const selected = c => c.getAttribute('aria-selected') === 'true' || c.getAttribute('data-selected') === 'true' || c.classList.contains('selected') || !!c.querySelector('[aria-checked="true"]');
+  const controls = () => [...document.querySelectorAll('button,[role="button"]')].filter(visible);
+  const chatInput = () => [...document.querySelectorAll('textarea,[contenteditable="true"],[role="textbox"]')].find(el => visible(el) && el.getBoundingClientRect().left > innerWidth * .45);
+  function isElementVisiblyOpen(el,minWidth=20) {
+    if(!el) return false;
+    const style=getComputedStyle(el),r=el.getBoundingClientRect();
+    return style.display!=='none' && style.visibility!=='hidden' && Number(style.opacity)!==0 && r.width>=minWidth && r.height>=15;
+  }
+  function findAgentDrawerCloseButton() {
+    return controls().find(el=>{
+      if(!isElementVisiblyOpen(el,12)) return false;
+      const r=el.getBoundingClientRect(),t=label(el),icon=(el.innerText||'').trim().toLowerCase();
+      return r.left>=innerWidth*.55 && r.top<180 && (/close|dismiss/.test(t)||icon==='x'||icon==='×'||!!el.querySelector('svg path[d*="M19 6.41"],svg path[d*="M18 6"]'));
+    })||null;
+  }
+  function findAgentToggleButtonInfo() {
+    const candidates=[...document.querySelectorAll('button,[role="button"],[role="switch"],md-filled-button,md-text-button')].filter(el=>isElementVisiblyOpen(el,35));
+    const btn=candidates.find(el=>{
+      const r=el.getBoundingClientRect(),t=(el.innerText||'').trim().toLowerCase(),aria=(el.getAttribute('aria-label')||'').trim().toLowerCase();
+      return r.top>innerHeight*.45 && (t==='agent'||aria==='agent'||aria==='agent mode');
+    });
+    if(!btn) return {btn:null,isActive:false};
+    const attrs=['aria-pressed','aria-selected','aria-checked'].map(k=>btn.getAttribute(k));
+    const state=(btn.getAttribute('data-state')||'').toLowerCase();
+    const cls=typeof btn.className==='string'?btn.className.toLowerCase():'';
+    const bg=getComputedStyle(btn).backgroundColor;
+    const hasExplicitState=attrs.some(x=>x==='true'||x==='false')||!!state||/\b(active|selected|checked)\b/.test(cls);
+    const color=bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    const lightPill=!!color && (Number(color[1])+Number(color[2])+Number(color[3]))/3>180 && Number(color[4]||1)>.2;
+    const isActive=attrs.includes('true')||['active','on','checked'].includes(state)||/\b(active|selected|checked)\b/.test(cls)||(!hasExplicitState&&lightPill);
+    return {btn,isActive};
+  }
+  let directRateLimited = false;
+  let directModeConfirmedByToggle = false;
+  const hud = () => {
+    targetRegistry.clear();
+    const grid=detectAllCenterGridCards(),input=chatInput(),toggle=findAgentToggleButtonInfo(),close=findAgentDrawerCloseButton();
+    if(toggle.btn) targetRegistry.set('@nav_agent_toggle',toggle.btn);
+    if(close) targetRegistry.set('@drawer_close_x',close);
+    if(input) targetRegistry.set('@prompt_input',input);
+    const search=document.querySelector('input[type="search"],input[placeholder*="Search" i]');
+    if(search) targetRegistry.set('@top_search',search);
+    const notices=[...document.querySelectorAll('[role="alert"],[role="status"],.mat-mdc-snack-bar-label')].filter(visible);
+    const toast=(notices.at(-1)?.innerText||'NONE').replace(/\s+/g,' ').slice(0,90);
+    if(/unusual activity|too quickly|generating too quickly/i.test(toast)) directRateLimited=true;
+    const menu=[...document.querySelectorAll('[role="menuitem"],[role="menu"] button,[role="menu"] li')].filter(visible);
+    for(const item of menu) {const name=(item.innerText||'').trim();if(/^download$/i.test(name))targetRegistry.set('@ctx_download',item);if(/rename/i.test(name))targetRegistry.set('@ctx_rename',item);}
+    const selectedIndices=grid.filter(c=>c.selected).map(c=>c.index);
+    const drawerOpen=!!close&&!!input&&isElementVisiblyOpen(input,120);
+    const mode=drawerOpen?'AGENT_EXPANDED':toggle.isActive?'AGENT_ACTIVE':(toggle.btn||directModeConfirmedByToggle)?'DIRECT':'UNKNOWN';
+    const projectHeading=document.querySelector('main h1, main h2, header h1, header h2');
+    const title=(projectHeading?.innerText||'').trim()||(document.title||'Flow Project').replace(/^Google Flow\s+-\s+/i,''),busy=grid.filter(c=>c.status==='GENERATING').length;
+    const rightNodes=drawerOpen?[...document.querySelectorAll('p,h3,h4')].filter(el=>visiblyRendered(el,20,12)&&el.getBoundingClientRect().left>=innerWidth*.62):[];
+    const chatSnippet=(rightNodes.at(-1)?.innerText||'NONE').trim().replace(/\s+/g,' ').slice(0,110);
+    const refs=drawerOpen?[...document.querySelectorAll('img')].filter(el=>{const r=el.getBoundingClientRect();return visiblyRendered(el,24,24)&&r.left>=innerWidth*.62&&r.top>=innerHeight*.55&&r.width<=110;}).length:0;
+    const chatButtons=drawerOpen?controls().filter(el=>{const r=el.getBoundingClientRect();return r.left>innerWidth*.55&&r.top>innerHeight*.5;}).map(el=>`${label(el).replace(/\s+/g,' ').slice(0,45)}@${Math.round(el.getBoundingClientRect().left)},${Math.round(el.getBoundingClientRect().top)}${el.disabled?'[disabled]':''}`).slice(-12):[];
+    const matrix={mode,title,cards:grid.map(c=>[c.name,c.type,c.selected,c.status,c.dna]),toast,menu:menu.map(el=>(el.innerText||'').trim()),chatSnippet,refs};
+    const delta=previousMatrix?Object.keys(matrix).filter(k=>JSON.stringify(matrix[k])!==JSON.stringify(previousMatrix[k])).map(k=>k.toUpperCase()).join(',')||'NO_CHANGE':'INITIAL_SYNC';
+    previousMatrix=matrix;
+    const hudLine=`MODE:${mode} | PROJECT:${JSON.stringify(title)} | CARDS:${grid.length} | SEL:[${selectedIndices}] | GEN:${busy} | TOAST:${JSON.stringify(toast)} | CHAT:${input?'READY':'IDLE'}`;
+    const godEyeReport=[
+      '[LIVE DOM MATRIX — LAST EXTENSION OBSERVATION]',
+      `ZONE_1_TOP_BAR    : Project=${JSON.stringify(title)} | Search=${search?JSON.stringify(search.value||'EMPTY'):'NONE'}`,
+      `ZONE_2_MODE_RAIL  : ActiveMode=${mode} | LeftAgentToggle=${toggle.isActive?'ON':'OFF'} | RightDrawerCloseBtn=${close?'VISIBLE':'HIDDEN'}`,
+      `ZONE_3_GRID_CARDS : Total=${grid.length} | Selected=[${selectedIndices}] | Generating=${busy} | Items=${grid.map(c=>`${c.targetId}:${JSON.stringify(c.name)}[${c.type}|${c.dna}${c.selected?'|SELECTED':''}${c.status==='READY'?'':'|'+c.status}]`).join(' ; ')||'EMPTY_GRID'}`,
+      `ZONE_4_AGENT_CHAT : Drawer=${drawerOpen?'OPEN':'CLOSED'} | AttachedRefs=${refs} | PromptBox=${input?JSON.stringify((input.value||input.innerText||'').slice(0,60)):'NONE'} | LastChat=${JSON.stringify(chatSnippet)}`,
+      `ZONE_4_CHAT_BTNS : ${chatButtons.join(' ; ')||'NONE'}`,
+      `ZONE_5_POPUP_NET  : ContextMenu=[${matrix.menu.join(',')||'NONE'}] | Toast=${JSON.stringify(toast)} | NetworkWiretap=${wiretap.lastApiEvent}`,
+      `DELTA_DIFF        : ${delta}`,
+      `TARGETS_AVAILABLE : ${[...targetRegistry.keys()].join(', ')}`
+    ].join('\n');
+    latestGodEyeReport=godEyeReport;
+    return {mode,isAgentExpanded:mode==='AGENT_EXPANDED',isDirectMode:mode==='DIRECT',cardCount:grid.length,selectedIndices,activeGen:busy,lastToast:toast,chatState:input?'READY':'IDLE',hudLine,godEyeReport,cards:grid.map(({index,targetId,name,type,selected,status,dna})=>({index,targetId,name,type,selected,status,dna})),wiretap};
+  };
+  const scanOmniscientMatrix=hud;
+  const pushGodEyeToRamMirror=()=>{const state=hud();publishState(state);return state;};
+  function publishState(state) {chrome.runtime.sendMessage({type:'flow-super:hud',state}).catch(()=>{});}
+  async function clickSemanticTarget(targetId) {
+    hud();const el=targetRegistry.get(targetId);
+    if(!el) return {ok:false,error:`TARGET_NOT_FOUND:${targetId}`,hud:hud().hudLine};
+    await trustedClick(el);const state=pushGodEyeToRamMirror();
+    return {ok:true,clicked:targetId,hud:state.hudLine,godEyeReport:state.godEyeReport};
+  }
+  let last = '', timer;
+  const publish = () => {
+    const state = hud();
+    const signature=state.hudLine+'|'+state.godEyeReport;
+    if(signature === last) return;
+    last = signature;
+    publishState(state);
+  };
+  const observer = new MutationObserver(() => {clearTimeout(timer);timer=setTimeout(publish,120);});
+  observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,characterData:true});
+  globalThis.__FLOW_GOD_EYE_OBSERVER__ = observer;
+  const heartbeat=setInterval(publish,1800);
+  globalThis.__FLOW_GOD_EYE_INTERVAL__ = heartbeat;
+  globalThis.__FLOW_SUPER_SYNC_UNLOAD__ = () => {observer.disconnect();clearTimeout(timer);clearInterval(heartbeat);window.removeEventListener('message',onNetworkMessage);chrome.runtime.onMessage.removeListener(onActionMessage);};
+
+  async function trustedClick(el, options={}) {
+    if(!visible(el)) throw Error('CONTROL_NOT_VISIBLE');
+    el.scrollIntoView({block:'center',inline:'center'});
+    const r=el.getBoundingClientRect();
+    const result=await chrome.runtime.sendMessage({type:'FLOW_TRUSTED_CLICK',x:r.left+r.width/2,y:r.top+r.height/2,button:options.button||'left',ctrlKey:!!options.ctrlKey});
+    if(!result?.ok) throw Error(result?.error||'TRUSTED_CLICK_FAILED');
+  }
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  async function waitFor(check,timeout=280) {
+    const end=performance.now()+timeout;
+    do {if(check()) return true;await pause(25);} while(performance.now()<end);
+    return !!check();
+  }
+  async function openDirectMode() {
+    let closedDrawerX=false,toggledOffAgentButton=false;
+    const close=findAgentDrawerCloseButton();
+    if(close && chatInput()) {
+      await trustedClick(close);closedDrawerX=true;
+      await waitFor(()=>!findAgentDrawerCloseButton()&&!!findAgentToggleButtonInfo().btn,1200);
+    }
+    await waitFor(()=>!!findAgentToggleButtonInfo().btn,850);
+    let toggle=findAgentToggleButtonInfo();
+    if(!toggle.btn) return {ok:false,status:'AGENT_TOGGLE_NOT_FOUND',stepsExecuted:{closedDrawerX,toggledOffAgentButton},hud:hud().hudLine};
+    if(toggle.isActive || closedDrawerX) {
+      await trustedClick(toggle.btn);toggledOffAgentButton=true;
+      await waitFor(()=>!findAgentToggleButtonInfo().isActive,450);
+      if(findAgentToggleButtonInfo().isActive && !findAgentDrawerCloseButton()) {
+        const retry=findAgentToggleButtonInfo().btn;
+        if(retry) {retry.click();await waitFor(()=>!findAgentToggleButtonInfo().isActive,250);}
+      }
+    }
+    directModeConfirmedByToggle=toggledOffAgentButton && !findAgentDrawerCloseButton() && !chatInput();
+    const state=hud();publish();
+    return {ok:state.isDirectMode,status:state.isDirectMode?'DIRECT_MODE_OPENED':'DIRECT_MODE_UNCONFIRMED',stepsExecuted:{closedDrawerX,toggledOffAgentButton},hud:state.hudLine,godEyeReport:state.godEyeReport};
+  }
+  async function openAgentExpanded() {
+    directModeConfirmedByToggle=false;
+    if(hud().isAgentExpanded) return {ok:true,status:'AGENT_EXPANDED_OPENED',hud:hud().hudLine};
+    const toggle=findAgentToggleButtonInfo();
+    if(!toggle.btn) return {ok:false,status:'AGENT_TOGGLE_NOT_FOUND',hud:hud().hudLine};
+    if(!toggle.isActive) {
+      await trustedClick(toggle.btn);
+      await waitFor(()=>findAgentToggleButtonInfo().isActive,400);
+      if(!findAgentToggleButtonInfo().isActive && !hud().isAgentExpanded) {
+        toggle.btn.click();
+        await waitFor(()=>findAgentToggleButtonInfo().isActive||hud().isAgentExpanded,350);
+      }
+    }
+    let expandClicked=false,expandFallbackClicked=false;
+    if(!findAgentDrawerCloseButton()) {
+      const r=(findAgentToggleButtonInfo().btn||toggle.btn).getBoundingClientRect();
+      const findExpand=()=>controls().find(el=>{const e=el.getBoundingClientRect();return e.left>r.left&&e.left<r.left+650&&e.top>r.top-130&&e.top<r.top+30&&/expand|open_in_full|fullscreen|open panel/i.test(label(el));});
+      await waitFor(()=>!!findExpand()||hud().isAgentExpanded,400);
+      const expand=findExpand();
+      if(expand) {await trustedClick(expand);expandClicked=true;}
+    }
+    await waitFor(()=>hud().isAgentExpanded,750);
+    if(!hud().isAgentExpanded && findAgentToggleButtonInfo().isActive) {
+      const r=(findAgentToggleButtonInfo().btn||toggle.btn).getBoundingClientRect();
+      const retry=controls().find(el=>{const e=el.getBoundingClientRect();return e.left>r.left&&e.left<r.left+650&&e.top>r.top-130&&e.top<r.top+30&&/expand|open_in_full|fullscreen/i.test(label(el));});
+      if(retry) {retry.click();expandFallbackClicked=true;await waitFor(()=>hud().isAgentExpanded,500);}
+    }
+    const state=hud();publish();
+    return {ok:state.isAgentExpanded,status:state.isAgentExpanded?'AGENT_EXPANDED_OPENED':'AGENT_EXPAND_UNCONFIRMED',toggleActive:findAgentToggleButtonInfo().isActive,expandClicked,expandFallbackClicked,hud:state.hudLine,godEyeReport:state.godEyeReport};
+  }
+  async function switchMode(mode) {
+    if(String(mode).toLowerCase().includes('agent')) return openAgentExpanded();
+    if(String(mode).toLowerCase().includes('direct')) return openDirectMode();
+    throw Error('INVALID_MODE');
+  }
+  function setInput(el,text) {
+    el.focus();
+    if(el.isContentEditable){el.textContent=text;el.dispatchEvent(new InputEvent('input',{bubbles:true,data:text,inputType:'insertText'}));}
+    else {const proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,text);el.dispatchEvent(new Event('input',{bubbles:true}));}
+  }
+  async function sendChat(text) {
+    const opened=await openAgentExpanded();
+    if(!opened.ok) throw Error(opened.status);
+    const input=chatInput(); if(!input) throw Error('CHAT_INPUT_NOT_FOUND');
+    setInput(input,text);
+    const send=controls().find(el=>/send|generate|submit/i.test(label(el)) && !el.disabled);
+    if(!send) throw Error('CHAT_SEND_NOT_FOUND');
+    await trustedClick(send);
+    return {ok:true,status:'SENT'};
+  }
+  async function batchScenes(scenes) {
+    if(!Array.isArray(scenes)||!scenes.length) throw Error('SCENES_REQUIRED');
+    const lines=scenes.map((s,i)=>`Scene ${i+1} ${String(s).trim().replace(/^Scene\s+\d+\s*/i,'')}`);
+    return sendChat(`Generate one visual for each scene in serial order.\n${lines.join('\n')}`);
+  }
+  async function smartRouteScenes(scenesInput, forceAgentMode=false) {
+    const scenesArray = Array.isArray(scenesInput) ? scenesInput : [String(scenesInput)];
+    if (!scenesArray.length || scenesArray.some(scene=>!String(scene).trim())) throw Error('SCENES_REQUIRED');
+    const currentHud = hud();
+    if (/unusual activity|too quickly/i.test(currentHud.lastToast||'')) directRateLimited = true;
+    if (scenesArray.length >= 3 || forceAgentMode === true || directRateLimited) {
+      const opened = await openAgentExpanded();
+      if (!opened.ok) return {...opened,routedTo:'AGENT_EXPANDED',sceneCount:scenesArray.length,hud:hud().hudLine};
+      const sent = await batchScenes(scenesArray);
+      return {...sent,routedTo:'AGENT_EXPANDED',sceneCount:scenesArray.length,hud:hud().hudLine};
+    }
+    return {ok:true,routedTo:'DIRECT_MODE_ALLOWED',sceneCount:scenesArray.length,hud:currentHud.hudLine};
+  }
+  async function contactSheet() {
+    const grid=detectAllCenterGridCards(),list=grid.map(c=>c.el); if(!list.length) throw Error('NO_MEDIA_CARDS');
+    const width=160,height=116,cols=4,canvas=document.createElement('canvas');
+    canvas.width=cols*width;canvas.height=Math.ceil(list.length/cols)*height;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#111';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const metadata=[];
+    list.forEach((card,i)=>{
+      const x=(i%cols)*width,y=Math.floor(i/cols)*height,media=grid[i].mediaEl;
+      const caption=(card.innerText||'').replace(/\s+/g,' ').slice(0,40);metadata.push({index:i,caption});
+      try {ctx.drawImage(media,x+2,y+2,width-4,height-25);} catch {}
+      ctx.fillStyle='#111';ctx.fillRect(x,y+height-23,width,23);ctx.fillStyle='#0f6';ctx.font='bold 12px sans-serif';ctx.fillText(`#${i} ${caption.slice(0,16)}`,x+4,y+height-7);
+    });
+    return {ok:true,cardCount:list.length,cardsMetadata:metadata,contactSheetDataUrl:canvas.toDataURL('image/jpeg',.5)};
+  }
+  async function selectCards(indices) {
+    if(!Array.isArray(indices)||!indices.length||!indices.every(Number.isInteger)) throw Error('CARD_INDICES_REQUIRED');
+    const list=cards();
+    for(const i of indices){if(!list[i]) throw Error(`CARD_${i}_NOT_FOUND`);await trustedClick(list[i],{ctrlKey:true});}
+    const actual=hud().selectedIndices;
+    return {ok:indices.every(i=>actual.includes(i)),selectedIndices:actual};
+  }
+  async function renameSelectedOnly() {
+    const list=cards(), chosen=list.filter(selected);
+    if(!chosen.length) throw Error('NO_SELECTED_CARDS');
+    const renamed=[],skipped=[];
+    for(const card of chosen){
+      const match=(card.innerText||card.getAttribute('aria-label')||'').match(/\bScene\s+(\d+)\b/i);
+      if(!match){skipped.push('SCENE_PREFIX_MISSING');continue;}
+      const more=[...card.querySelectorAll('button,[role="button"]')].find(el=>/more|options|⋮/i.test(label(el)));
+      if(!more){skipped.push(`Scene ${match[1]}:MORE_NOT_FOUND`);continue;}
+      await trustedClick(more);
+      const rename=controls().find(el=>/^rename$/i.test(label(el)));
+      if(!rename){skipped.push(`Scene ${match[1]}:RENAME_NOT_FOUND`);continue;}
+      await trustedClick(rename);
+      const input=[...card.querySelectorAll('input')].find(visible)||[...document.querySelectorAll('input')].find(el=>visible(el)&&/rename|name/i.test(el.placeholder||''));
+      if(!input){skipped.push(`Scene ${match[1]}:INPUT_NOT_FOUND`);continue;}
+      setInput(input,`Scene ${match[1]}`);
+      const save=controls().find(el=>/save|confirm|done|check|✓/i.test(label(el)));
+      if(!save){skipped.push(`Scene ${match[1]}:SAVE_NOT_FOUND`);continue;}
+      await trustedClick(save);renamed.push(`Scene ${match[1]}`);
+    }
+    return {ok:skipped.length===0,renamed,skipped};
+  }
+  async function downloadSelectedZip(primaryIndex) {
+    const list=cards(),chosen=list.map((c,i)=>selected(c)?i:-1).filter(i=>i>=0);
+    if(!chosen.length) throw Error('NO_SELECTED_CARDS');
+    const index=Number.isInteger(primaryIndex)?primaryIndex:chosen[0];
+    if(!chosen.includes(index)) throw Error('PRIMARY_CARD_NOT_SELECTED');
+    await trustedClick(list[index],{button:'right'});
+    const download=controls().find(el=>/^download$/i.test(label(el)));
+    if(!download) throw Error('DOWNLOAD_MENU_NOT_FOUND');
+    await trustedClick(download);
+    return {ok:true,status:'DOWNLOAD_TRIGGERED',selectedIndices:chosen};
+  }
+  async function handleFlowInstantAction(payload) {
+    const action=String(payload?.action||payload?.command||payload?.type||'').trim().toLowerCase();
+    if(['god_eye','hud_state','page_vision','status'].includes(action)) {const st=pushGodEyeToRamMirror();return {ok:true,status:'LIVE_GOD_EYE_READY',hud:st.hudLine,godEyeReport:st.godEyeReport,cards:st.cards};}
+    if(action==='click_target'&&payload?.targetId) return clickSemanticTarget(payload.targetId);
+    const mode=String(payload?.mode||payload?.targetMode||'').trim().toLowerCase();
+    if(['open_direct_mode','direct_mode','switch_to_direct','close_agent_mode'].includes(action)||(action==='switch_mode'&&mode.includes('direct'))) return openDirectMode();
+    if(['open_agent_mode','open_agent_expanded','agent_mode','switch_to_agent'].includes(action)||(action==='switch_mode'&&mode.includes('agent'))) return openAgentExpanded();
+    if(action==='smart_route_scenes') return smartRouteScenes(payload?.scenes||[],!!payload?.forceAgentMode);
+    if(action==='batch_agent_generate'||action==='send_batch_scenes') return batchScenes(payload?.scenes||[]);
+    if(action==='build_contact_sheet') return contactSheet();
+    if(action==='select_cards_ctrl') return selectCards(payload?.indices||[]);
+    if(action==='rename_selected_only') return renameSelectedOnly();
+    if(action==='download_selected_zip') return downloadSelectedZip(payload?.primaryIndex);
+    return null;
+  }
+  window.FlowSuperSync={
+    collectFlowHudState:hud,scanOmniscientMatrix,detectAllCenterGridCards,pushGodEyeToRamMirror,clickSemanticTarget,
+    openDirectMode,
+    openAgentModeExpanded:openAgentExpanded,
+    handleFlowInstantAction,
+    sendBatchScenesInAgentMode:batchScenes,
+    smartRouteScenes,
+    buildGridContactSheet:contactSheet,
+    selectWinningCardsCtrlClick:selectCards,
+    renameSelectedCardsByScenePrefix:renameSelectedOnly,
+    rightClickDownloadSelectedZip:downloadSelectedZip
+  };
+  const actions={god_eye:pushGodEyeToRamMirror,hud_state:pushGodEyeToRamMirror,page_vision:pushGodEyeToRamMirror,status:pushGodEyeToRamMirror,click_target:({targetId})=>clickSemanticTarget(targetId),open_agent_expanded:openAgentExpanded,switch_mode:({mode})=>switchMode(mode),send_batch_scenes:({scenes})=>batchScenes(scenes),smart_route_scenes:({scenes,forceAgentMode})=>smartRouteScenes(scenes,forceAgentMode),build_contact_sheet:contactSheet,select_cards_ctrl:({indices})=>selectCards(indices),rename_selected_only:renameSelectedOnly,download_selected_zip:({primaryIndex})=>downloadSelectedZip(primaryIndex)};
+  const onActionMessage=(message,_sender,respond)=>{
+    if(message?.type!=='flow-super:action:v2') return false;
+    const action=actions[message.action];
+    Promise.resolve().then(async()=>{
+      const result=await handleFlowInstantAction(message);
+      if(result!==null) return result;
+      if(!action) throw Error('UNKNOWN_ACTION');
+      return action(message);
+    }).then(result=>{publish();respond({...result,hud:hud().hudLine});}).catch(error=>respond({ok:false,error:String(error),hud:hud().hudLine}));
+    return true;
+  };
+  chrome.runtime.onMessage.addListener(onActionMessage);
+  pushGodEyeToRamMirror(true);
+})();

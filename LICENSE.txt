@@ -1,0 +1,19 @@
+RAVIX Flow
+Copyright (c) 2026 Ranjan Vishwakarma. All rights reserved.
+
+This extension is proprietary software, created and developed by Ranjan Vishwakarma.
+Licensed for personal and automated production workflows.
+
+NOT AFFILIATED WITH GOOGLE. This is an independent product, not affiliated
+with, endorsed by or sponsored by Google LLC. Google product names appear here
+only to describe what this tool works with, and remain the property of their
+owner.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Contact: https://github.com/ranjanvish/RAVIX-Flow

@@ -1,0 +1,131 @@
+{
+  "manifest_version": 3,
+  "name": "RAVIX Flow",
+  "short_name": "RAVIX Flow",
+  "author": "Ranjan Vishwakarma",
+  "version": "10.0.101",
+  "description": "Connect coding agents to Google Flow direct generation and Agent batches with live connection status by Ranjan Vishwakarma.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "downloads",
+    "tabs",
+    "scripting",
+    "alarms",
+    "debugger",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://flow.google.com/*",
+    "https://labs.google/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://raw.githubusercontent.com/*",
+    "http://127.0.0.1:17841/*",
+    "https://flow-content.google/*",
+    "https://*.googleusercontent.com/*"
+  ],
+  "background": {
+    "service_worker": "service-worker-loader.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "js": [
+        "assets/flow-god-eye-network.js"
+      ],
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "js": [
+        "assets/index.ts-loader-BJbqSZwA.js"
+      ],
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "js": [
+        "assets/result-capture-flow.ts-loader-jAJdGv5S.js"
+      ],
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "js": [
+        "assets/flow-agent-content.js"
+      ],
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "js": [
+        "assets/flow_super_sync.js"
+      ],
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "js": [
+        "assets/flow-asset-engine-v5.js"
+      ],
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "src/sidepanel/index.html"
+  },
+  "action": {
+    "default_title": "RAVIX Flow",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "matches": [
+        "https://flow.google.com/*",
+        "https://labs.google/*"
+      ],
+      "resources": [
+        "assets/remote-selectors-CuuYBHG8.js",
+        "assets/flow-url-By2UtiEj.js",
+        "assets/links-RTAMnoaP.js",
+        "assets/index.ts-BsPvhLeE.js",
+        "assets/result-capture-flow.ts-5UgG-cbc.js"
+      ],
+      "use_dynamic_url": false
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAurEOBf9FdMalUbxoA+3ibyK3je1pY7Ef0u2TAX1SIN3QQY4HslEAC8efKm49i0bdZbOy3p9BQogeZ8XYxaxHmA9Ax+WXxcjQ8QvErnwbG24aHWy7h8gGbaA9oaVpXqkK4RGv6ZY1MDc+d6x9tw9kG4bycI8HnFfa2wYf6m2qPclX8S4DnRLB6d3ZYrOivADBu02McyoPwUevCHp3/yPmdEzkUFUv7n01MgnhiX4grZC09pC64/gEuf2edfxQiBppWHfyeFUvKc0aKrMWh2FP0da/VXKhiUrWNafSLG8Vj9VFe7Jn8x62HfLA4RgK5hWD59dADV44+Hvgqi/i+PC/2QIDAQAB"
+}
