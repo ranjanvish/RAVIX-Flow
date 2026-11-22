@@ -85,29 +85,38 @@
     return {ok:true,action:'renamed',asset:assetName,new_name:newName.trim()};
   };
   const tag = async (sourceTab, assetName) => {
+    const ingredientCount=()=>[...document.querySelectorAll('button,[role="button"]')].filter(el=>visible(el)&&/^ingredient$/i.test(el.getAttribute('aria-label')||'')).length;
+    const before=ingredientCount();
     sourceTab = (sourceTab || 'all').toLowerCase();
     if (sourceTab === 'card_menu') return cardAction(assetName,'add_to_prompt');
     if (!['all','images','characters','uploads'].includes(sourceTab)) throw Error('Invalid source_tab');
     let search = all().find(el => visible(el) && /search assets/i.test(el.placeholder || ''));
     if (!search) {
-      const plus = all().map(control).find(el => visible(el) && el.getBoundingClientRect().top > innerHeight * .55 && /^(\+|add|attach)$/i.test(label(el)));
+      const pluses = [...new Set(all().map(control))].filter(el => visible(el) && label(el)==='add ingredients to the prompt box');
+      if(pluses.length!==1) throw Error('Ingredient picker control missing or ambiguous');
+      const plus=pluses[0];
       if (!plus) throw Error('Asset picker button not found');
       await click(plus); await sleep(350);
     }
-    const tab = named(sourceTab)[0];
+    const tab = all().map(control).find(el => visible(el) && el.getAttribute('role')==='tab' && (label(el)===sourceTab || label(el).endsWith(' '+sourceTab)));
     if (!tab) throw Error('Asset tab not found: ' + sourceTab);
     await click(tab); await sleep(250);
     search = all().find(el => visible(el) && /search assets/i.test(el.placeholder || ''));
     if (assetName && search) { setInput(search,assetName); await sleep(350); }
     if (!assetName) throw Error('asset_name is required');
-    const item = all().find(el => visible(el) && el.children.length === 0 && (el.innerText || el.textContent || '').trim().toLowerCase() === assetName.toLowerCase());
+    const matches=all().filter(el=>visible(el)&&el.getAttribute('role')==='option' && new RegExp('^'+assetName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:\\s+(?:character|image|video))?$','i').test(label(el)));
+    if(matches.length!==1) throw Error(matches.length?'Ambiguous asset: '+assetName:'Asset not found: '+assetName);
+    const item=matches[0];
     if (!item) throw Error('Asset not found: ' + assetName);
     await click(item); await sleep(350);
     if (await consent() === 'CLICKED_I_AGREE') await sleep(500);
+    if(ingredientCount()>before) return {ok:true,source_tab:sourceTab,asset:assetName,attachment_verified:true};
     const add = named('add to prompt')[0];
     if (!add) throw Error('Add to prompt button not found');
     await click(add);
-    return {ok:true,source_tab:sourceTab,asset:assetName};
+    await sleep(350);
+    if(ingredientCount()<=before) throw Error('Attachment not confirmed; inspect picker before retrying');
+    return {ok:true,source_tab:sourceTab,asset:assetName,attachment_verified:true};
   };
   globalThis.__flowAssetEngineV5 = {handleRightsModalAndAddToPrompt:consent,executeCardMenuAction:cardAction,tagAssetFromFlowSource:tag};
   chrome.runtime.onMessage.addListener((msg, _sender, respond) => {

@@ -1,10 +1,10 @@
 // Additive Flow HUD and direct action layer. Existing agent handlers remain untouched.
 (() => {
-  if (globalThis.__FLOW_SUPER_SYNC_LOADED__ === '6.2.3' && window.FlowSuperSync) return;
+  if (globalThis.__FLOW_SUPER_SYNC_LOADED__ === '6.2.4' && window.FlowSuperSync) return;
   if (typeof globalThis.__FLOW_SUPER_SYNC_UNLOAD__ === 'function') globalThis.__FLOW_SUPER_SYNC_UNLOAD__();
   if (globalThis.__FLOW_GOD_EYE_OBSERVER__) try { globalThis.__FLOW_GOD_EYE_OBSERVER__.disconnect(); } catch {}
   if (globalThis.__FLOW_GOD_EYE_INTERVAL__) clearInterval(globalThis.__FLOW_GOD_EYE_INTERVAL__);
-  globalThis.__FLOW_SUPER_SYNC_LOADED__ = '6.2.3';
+  globalThis.__FLOW_SUPER_SYNC_LOADED__ = '6.2.4';
   const hub = 'http://127.0.0.1:17841';
   const targetRegistry = new Map();
   let previousMatrix = null;
@@ -57,7 +57,10 @@
       card=card||media.parentElement||media;
       if(seen.has(card)) continue;seen.add(card);
       const r=card.getBoundingClientRect(),name=(card.innerText||media.getAttribute('alt')||'Untitled').trim().replace(/\s+/g,' ').replace(/^(image|video)\s+(?=Scene\s+\d)/i,'').slice(0,55);
-      found.push({el:card,mediaEl:media,top:r.top,left:r.left,name,type:media.tagName==='VIDEO'||!!card.querySelector('video')?'VIDEO':'IMAGE',selected:selected(card),status:/generating|loading|creating|%/i.test(name)||!!card.querySelector('[role="progressbar"],.spinner,.shimmer')?'GENERATING':'READY',dna:mediaDna(media)});
+      // Flow can render a video card as an image poster with a play_circle
+      // icon. This is a UI classification only; downloads still validate MIME.
+      const videoCard=media.tagName==='VIDEO'||!!card.querySelector('video')||/\bplay_circle\b/i.test(card.innerText||'');
+      found.push({el:card,mediaEl:media,top:r.top,left:r.left,name,type:videoCard?'VIDEO':'IMAGE',selected:selected(card),status:/generating|loading|creating|%/i.test(name)||!!card.querySelector('[role="progressbar"],.spinner,.shimmer')?'GENERATING':'READY',dna:mediaDna(media)});
     }
     found.sort((a,b)=>Math.abs(a.top-b.top)>35?a.top-b.top:a.left-b.left);
     found.forEach((c,i)=>{c.index=i;c.targetId=`@card_${i}`;targetRegistry.set(c.targetId,c.el);});
@@ -85,7 +88,7 @@
     const candidates=[...document.querySelectorAll('button,[role="button"],[role="switch"],md-filled-button,md-text-button')].filter(el=>isElementVisiblyOpen(el,35));
     const btn=candidates.find(el=>{
       const r=el.getBoundingClientRect(),t=(el.innerText||'').trim().toLowerCase(),aria=(el.getAttribute('aria-label')||'').trim().toLowerCase();
-      return r.top>innerHeight*.45 && (t==='agent'||aria==='agent'||aria==='agent mode');
+      return r.top>innerHeight*.45 && (t==='agent'||aria==='agent'||aria==='agent mode'||aria==='flow agent');
     });
     if(!btn) return {btn:null,isActive:false};
     const attrs=['aria-pressed','aria-selected','aria-checked'].map(k=>btn.getAttribute(k));
@@ -116,8 +119,8 @@
     const selectedIndices=grid.filter(c=>c.selected).map(c=>c.index);
     const drawerOpen=!!close&&!!input&&isElementVisiblyOpen(input,120);
     const mode=drawerOpen?'AGENT_EXPANDED':toggle.isActive?'AGENT_ACTIVE':(toggle.btn||directModeConfirmedByToggle)?'DIRECT':'UNKNOWN';
-    const projectHeading=document.querySelector('main h1, main h2, header h1, header h2');
-    const title=(projectHeading?.innerText||'').trim()||(document.title||'Flow Project').replace(/^Google Flow\s+-\s+/i,''),busy=grid.filter(c=>c.status==='GENERATING').length;
+    const projectInput=document.querySelector('input[aria-label="Editable text"]');
+    const title=(projectInput?.value||'').trim()||(document.title||'Flow Project').replace(/^Google Flow\s+-\s+/i,''),busy=grid.filter(c=>c.status==='GENERATING').length;
     const rightNodes=drawerOpen?[...document.querySelectorAll('p,h3,h4')].filter(el=>visiblyRendered(el,20,12)&&el.getBoundingClientRect().left>=innerWidth*.62):[];
     const chatSnippet=(rightNodes.at(-1)?.innerText||'NONE').trim().replace(/\s+/g,' ').slice(0,110);
     const refs=drawerOpen?[...document.querySelectorAll('img')].filter(el=>{const r=el.getBoundingClientRect();return visiblyRendered(el,24,24)&&r.left>=innerWidth*.62&&r.top>=innerHeight*.55&&r.width<=110;}).length:0;
@@ -142,7 +145,7 @@
   };
   const scanOmniscientMatrix=hud;
   const pushGodEyeToRamMirror=()=>{const state=hud();publishState(state);return state;};
-  const FLOW_CONTROL_CATALOG = {"version":"1.0.0","verified_date":"2026-11-07","scope":"Google Flow project editor in Brave; live labels remain authoritative","categories":[{"id":"project","title":"Project / प्रोजेक्ट"},{"id":"media","title":"Media / मीडिया"},{"id":"characters","title":"Characters & voices / पात्र और आवाज़"},{"id":"scenes","title":"Scenes / सीन"},{"id":"library","title":"Library / लाइब्रेरी"},{"id":"tools","title":"Tools / टूल्स"},{"id":"view","title":"View & sound / दृश्य और आवाज़"},{"id":"direct","title":"Direct generation / डायरेक्ट"},{"id":"agent","title":"Agent / एजेंट"},{"id":"trash","title":"Trash / ट्रैश"}],"sections":[{"id":"project.home","category":"project","title":"Home / होम","route":[{"label":"Home"}],"features":["Project list","New project"],"notes":"Home is outside the project editor.","status":"observed","expect":null},{"id":"project.new","category":"project","title":"New project / नया प्रोजेक्ट","route":[{"label":"add New project"}],"features":["Create an empty project"],"notes":"Run from Home only. Creates a real project; never repeat after an uncertain result.","status":"observed","expect":null},{"id":"project.options","category":"project","title":"Project options / प्रोजेक्ट विकल्प","route":[{"label":"More options for the project"}],"features":["Project menu","Download project"],"notes":"Read the actual menu before choosing an operation.","status":"observed","expect":null},{"id":"project.search","category":"project","title":"Search & filters / खोज और फ़िल्टर","route":[{"label":"Filtering and sorting options"}],"features":["Search","Filter","Sort","Clear all filters"],"notes":"Search uses the input with label Search, not the Search button. Some filter labels need live inspection after scrolling.","status":"observed","expect":null},{"id":"media.all","category":"media","title":"All media / सभी मीडिया","route":[{"label":"dashboard All media","role":"button"}],"features":["Images","Videos","Asset cards","Selection","Card menu","Rename","Download"],"notes":"Empty project inspected; populated card operations depend on real assets.","status":"observed","expect":null},{"id":"media.add","category":"media","title":"Add media / मीडिया जोड़ें","route":[{"label":"Add media menu"}],"features":["Upload","New collection","Create character","New scene"],"notes":"","status":"observed","expect":"upload Upload"},{"id":"media.upload","category":"media","title":"Upload / अपलोड","route":[{"label":"Add media menu"}],"features":["File picker","Upload media"],"notes":"Choose Upload next, then supply an actual user-requested file. The connector does not yet set native file-picker paths.","status":"observed","expect":null},{"id":"media.ingredients","category":"media","title":"References / रेफरेंस","route":[{"label":"Add ingredients to the prompt box"}],"features":["All","Images","Videos","Voices","Characters","Avatars","Uploads","Upload media"],"notes":"","status":"observed","expect":"dashboard All"},{"id":"media.images","category":"media","title":"Images / इमेज","route":[{"label":"Add ingredients to the prompt box"},{"label":"image Images","role":"tab"}],"features":["Select existing reference","Upload media"],"notes":"Only choose matching requested assets; attaching a reference is not generation.","status":"observed","expect":"image Images"},{"id":"media.videos","category":"media","title":"Videos / वीडियो","route":[{"label":"Add ingredients to the prompt box"},{"label":"videocam Videos","role":"tab"}],"features":["Select existing reference","Upload media"],"notes":"Only choose matching requested assets; attaching a reference is not generation.","status":"observed","expect":"videocam Videos"},{"id":"media.uploads","category":"media","title":"Uploads / अपलोड","route":[{"label":"Add ingredients to the prompt box"},{"label":"drive_folder_upload Uploads","role":"tab"}],"features":["Select existing reference","Upload media"],"notes":"Only choose matching requested assets; attaching a reference is not generation.","status":"observed","expect":"drive_folder_upload Uploads"},{"id":"characters.design","category":"characters","title":"Character designer / पात्र डिज़ाइन","route":[{"label":"accessibility_new Characters","role":"button"}],"features":["The Eccentric","The Professional","The Wildcard","The Familiar","The Wicked","The Fantastical","Describe your character","Format","Model","Upload","Add from project"],"notes":"Empty Characters view opens the designer. Presets and generation were not submitted. With existing characters, inspect their list and choose Create character to enter the designer.","status":"observed","expect":null},{"id":"characters.references","category":"characters","title":"Character references / पात्र रेफरेंस","route":[{"label":"Add ingredients to the prompt box"},{"label":"accessibility_new Characters","role":"tab"}],"features":["Choose saved character","Attach to prompt"],"notes":"Character availability depends on this project.","status":"observed","expect":"accessibility_new Characters"},{"id":"characters.voices","category":"characters","title":"Voices / आवाज़","route":[{"label":"Add ingredients to the prompt box"},{"label":"voice_selection Voices","role":"tab"}],"features":["Voice list","Gender and pitch descriptions","Play preview","Preview text","Performance style","Add to prompt"],"notes":"Read live voices; scroll for more. This is a Flow reference voice, not RAVIX narration alignment.","status":"observed","expect":"Add to prompt"},{"id":"characters.avatars","category":"characters","title":"Avatars / अवतार","route":[{"label":"Add ingredients to the prompt box"},{"label":"face Avatars","role":"tab"}],"features":["Get started","Avatar references"],"notes":"Onboarding was observed, not completed. User identity/camera steps are not automatically configured.","status":"observed","expect":"face Avatars"},{"id":"scenes.list","category":"scenes","title":"Scenes / सीन","route":[{"label":"movie Scenes"}],"features":["Scene filter","Existing scenes"],"notes":"Empty scene list inspected; timeline controls require an actual scene.","status":"observed","expect":null},{"id":"scenes.new","category":"scenes","title":"New scene / नया सीन","route":[{"label":"Add media menu"}],"features":["New scene","Scene builder"],"notes":"Choose New scene after inspection. Clip ordering, trim and export require eligible clips.","status":"observed","expect":null},{"id":"library.list","category":"library","title":"Library / लाइब्रेरी","route":[{"label":"folder Library add","alternatives":["folder Library add keyboard_arrow_up"]}],"features":["Collections","Organized assets"],"notes":"Library expands/collapses collections. Its label includes an arrow once collections exist.","status":"observed","expect":null},{"id":"library.create","category":"library","title":"Create collection / कलेक्शन","route":[{"label":"Create collection"}],"features":["Create collection immediately","Untitled collection","Rename and organize using its live controls"],"notes":"Creates an Untitled collection immediately. This is a real project change, not a preview form.","status":"observed","expect":null},{"id":"tools.list","category":"tools","title":"Tools / टूल्स","route":[{"label":"apps_spark_2 Tools"}],"features":["Saved custom tools","Open tool"],"notes":"No saved tool was present in the inspection project.","status":"observed","expect":null},{"id":"tools.create","category":"tools","title":"Create tool / टूल बनाएँ","route":[{"label":"add Create tool"}],"features":["Style morph","Voice over","Image filter","Describe a tool","Start generation"],"notes":"Tool generation was not run. Built tools expose their own controls.","status":"observed","expect":"Style morph Use preset styles to reimagine your image"},{"id":"view.settings","category":"view","title":"Project settings / प्रोजेक्ट सेटिंग्स","route":[{"label":"Settings","role":"button","position":"top"}],"features":["Grid","Batch","Grid size S M L","Sound on hover","Return silent videos","Show tile details","Clear prompt on submit"],"notes":"Top-bar Settings is different from Agent Settings and Direct Settings trigger.","status":"observed","expect":"Sound on hover toggle"},{"id":"view.sidebar","category":"view","title":"Sidebar / साइडबार","route":[{"label":"left_panel_close Collapse"}],"features":["Collapse","Expand"],"notes":"Collapse hides labels. Restore with the observed left_panel_open button. Clash means Collapse here.","status":"observed","expect":null},{"id":"direct.settings","category":"direct","title":"Direct settings / डायरेक्ट सेटिंग्स","route":[{"mode":"direct"},{"label":"Settings trigger"}],"features":["Image or Video","Aspect ratio","Model family","Output count","Credits"],"notes":"Switches to Direct Mode without generating. Read current model capabilities before changing settings.","status":"observed","expect":"image Image"},{"id":"direct.image","category":"direct","title":"Image generation / इमेज","route":[{"mode":"direct"},{"label":"Settings trigger"},{"label":"image Image","role":"radio"}],"features":["16:9 4:3 1:1 3:4 9:16","Model","Quality Low Medium High","x1 x2 x3 x4","Credit estimate"],"notes":"Observed models: Nano Banana Pro, Nano Banana 2 Lite, Nano Banana 2.1. Availability can change.","status":"observed","expect":"Select model family"},{"id":"direct.video","category":"direct","title":"Video generation / वीडियो","route":[{"mode":"direct"},{"label":"Settings trigger"},{"label":"videocam Video","role":"radio"}],"features":["Frames","Ingredients","16:9 9:16","Model","Resolution","Duration","x1 x2 x3 x4","Credit estimate"],"notes":"Observed Omni 1.2 Flash, Omni 1.1 Flash and Veo 3.1 Lite/Fast/Quality. Do not assume every model supports every setting.","status":"observed","expect":"crop_free Frames"},{"id":"agent.chat","category":"agent","title":"Agent conversation / एजेंट चैट","route":[{"mode":"agent"}],"features":["Expand","Prompt","Conversation","Reference attachments","Generate"],"notes":"Uses existing Agent expanded action. No message is sent by opening this section.","status":"observed","expect":null},{"id":"agent.instructions","category":"agent","title":"Agent instructions / एजेंट निर्देश","route":[{"label":"Agent instructions"}],"features":["Add instruction","Instruction name","Instruction description","Reference","Active toggle","Delete instruction","Done"],"notes":"Project-specific Google Flow instructions; different from RAVIX CLI agent instructions.","status":"observed","expect":"add Add instruction"},{"id":"agent.settings","category":"agent","title":"Agent settings / एजेंट सेटिंग्स","route":[{"label":"Settings","role":"button","position":"bottom"}],"features":["Generation confirmation","Default image model","Image ratio and count","Default video model","Video ratio and count","Save"],"notes":"Requires Agent composer active. Confirmation and hidden fields must be read live; Save commits changes.","status":"observed","expect":"Image generation default model"},{"id":"trash.list","category":"trash","title":"Trash / ट्रैश","route":[{"label":"delete Trash"}],"features":["Restore all","Delete all","Individual trashed assets"],"notes":"Empty Trash observed. Permanent delete is never an inspection action.","status":"observed","expect":"undo Restore all"},{"id":"media.sidebar_images","category":"media","title":"Sidebar Images / साइडबार इमेज","route":[{"label":"image Images","role":"button"}],"features":["Browse project images"],"notes":"Sidebar media filter, distinct from reference picker Images tab.","status":"observed","expect":null},{"id":"media.sidebar_videos","category":"media","title":"Sidebar Videos / साइडबार वीडियो","route":[{"label":"videocam Videos","role":"button"}],"features":["Browse project videos"],"notes":"Sidebar media filter, distinct from reference picker Videos tab.","status":"observed","expect":null},{"id":"characters.create_from_plus","category":"characters","title":"Create character from plus / प्लस से पात्र बनाएँ","route":[{"label":"Add media menu","role":"button"},{"label":"account_circle Create character","role":"menuitem"}],"features":["Open character designer"],"notes":"Opens designer only; does not generate or save a character.","status":"observed","expect":"Describe your character…"}]};
+  const FLOW_CONTROL_CATALOG = {"version":"1.0.0","verified_date":"2026-11-21","scope":"Google Flow project editor in Brave; live labels remain authoritative","categories":[{"id":"project","title":"Project / प्रोजेक्ट"},{"id":"media","title":"Media / मीडिया"},{"id":"characters","title":"Characters & voices / पात्र और आवाज़"},{"id":"scenes","title":"Scenes / सीन"},{"id":"library","title":"Library / लाइब्रेरी"},{"id":"tools","title":"Tools / टूल्स"},{"id":"view","title":"View & sound / दृश्य और आवाज़"},{"id":"direct","title":"Direct generation / डायरेक्ट"},{"id":"agent","title":"Agent / एजेंट"},{"id":"trash","title":"Trash / ट्रैश"}],"sections":[{"id":"project.home","category":"project","title":"Home / होम","route":[{"label":"Home"}],"features":["Project list","New project"],"notes":"Home is outside the project editor.","status":"observed","expect":null},{"id":"project.new","category":"project","title":"New project / नया प्रोजेक्ट","route":[{"label":"add New project"}],"features":["Create an empty project"],"notes":"Run from Home only. Creates a real project; never repeat after an uncertain result.","status":"observed","expect":null},{"id":"project.options","category":"project","title":"Project options / प्रोजेक्ट विकल्प","route":[{"label":"More options for the project"}],"features":["Project menu","Download project"],"notes":"Read the actual menu before choosing an operation.","status":"observed","expect":null},{"id":"project.search","category":"project","title":"Search & filters / खोज और फ़िल्टर","route":[{"label":"Filtering and sorting options"}],"features":["Search","Filter","Sort","Clear all filters"],"notes":"Search uses the input with label Search, not the Search button. Some filter labels need live inspection after scrolling.","status":"observed","expect":null},{"id":"media.all","category":"media","title":"All media / सभी मीडिया","route":[{"label":"dashboard All media","role":"button"}],"features":["Images","Videos","Asset cards","Selection","Card menu","Rename","Download"],"notes":"Empty project inspected; populated card operations depend on real assets.","status":"observed","expect":null},{"id":"media.add","category":"media","title":"Add media / मीडिया जोड़ें","route":[{"label":"Add media menu"}],"features":["Upload","New collection","Create character","New scene"],"notes":"","status":"observed","expect":"upload Upload"},{"id":"media.upload","category":"media","title":"Upload / अपलोड","route":[{"label":"Add media menu"}],"features":["File picker","Upload media"],"notes":"Choose Upload next, then supply an actual user-requested file. The connector does not yet set native file-picker paths.","status":"observed","expect":null},{"id":"media.ingredients","category":"media","title":"References / रेफरेंस","route":[{"label":"Add ingredients to the prompt box"}],"features":["All","Images","Videos","Voices","Characters","Avatars","Uploads","Upload media"],"notes":"","status":"observed","expect":"dashboard All"},{"id":"media.images","category":"media","title":"Images / इमेज","route":[{"label":"Add ingredients to the prompt box"},{"label":"image Images","role":"tab"}],"features":["Select existing reference","Upload media"],"notes":"Only choose matching requested assets; attaching a reference is not generation.","status":"observed","expect":"image Images"},{"id":"media.videos","category":"media","title":"Videos / वीडियो","route":[{"label":"Add ingredients to the prompt box"},{"label":"videocam Videos","role":"tab"}],"features":["Select existing reference","Upload media"],"notes":"Only choose matching requested assets; attaching a reference is not generation.","status":"observed","expect":"videocam Videos"},{"id":"media.uploads","category":"media","title":"Uploads / अपलोड","route":[{"label":"Add ingredients to the prompt box"},{"label":"drive_folder_upload Uploads","role":"tab"}],"features":["Select existing reference","Upload media"],"notes":"Only choose matching requested assets; attaching a reference is not generation.","status":"observed","expect":"drive_folder_upload Uploads"},{"id":"characters.design","category":"characters","title":"Character designer / पात्र डिज़ाइन","route":[{"label":"accessibility_new Characters","role":"button"}],"features":["New character","Portrait generation","Create body","Body and outfit prompt","Character name","Character personality","Select a voice","Voice customization","Done"],"notes":"In an existing Characters list choose New character. Portrait generates first; Create body opens a separate body/outfit prompt with portrait ingredient and requires a separate generation. Review adult anatomy, head-to-body scale, height and face against portrait before using. Save named voice and then Add to character; Done and reopen to verify. Create body is not an identity guarantee. Do not regenerate an unknown job.","status":"observed","expect":null},{"id":"characters.references","category":"characters","title":"Character references / पात्र रेफरेंस","route":[{"label":"Add ingredients to the prompt box"},{"label":"accessibility_new Characters","role":"tab"}],"features":["Choose saved character","Attach to prompt"],"notes":"Character availability depends on this project.","status":"observed","expect":"accessibility_new Characters"},{"id":"characters.voices","category":"characters","title":"Voices / आवाज़","route":[{"label":"Add ingredients to the prompt box"},{"label":"voice_selection Voices","role":"tab"}],"features":["Voice list","Gender and pitch descriptions","Play preview","Preview text","Performance style","Add to prompt"],"notes":"Read live voices; scroll for more. This is a Flow reference voice, not RAVIX narration alignment.","status":"observed","expect":"Add to prompt"},{"id":"characters.avatars","category":"characters","title":"Avatars / अवतार","route":[{"label":"Add ingredients to the prompt box"},{"label":"face Avatars","role":"tab"}],"features":["Get started","Avatar references"],"notes":"Onboarding was observed, not completed. User identity/camera steps are not automatically configured.","status":"observed","expect":"face Avatars"},{"id":"scenes.list","category":"scenes","title":"Scenes / सीन","route":[{"label":"movie Scenes"}],"features":["Scene filter","Existing scenes"],"notes":"Empty scene list inspected; timeline controls require an actual scene.","status":"observed","expect":null},{"id":"scenes.new","category":"scenes","title":"New scene / नया सीन","route":[{"label":"Add media menu"}],"features":["New scene","Scene builder"],"notes":"Choose New scene after inspection. Clip ordering, trim and export require eligible clips.","status":"observed","expect":null},{"id":"library.list","category":"library","title":"Library / लाइब्रेरी","route":[{"label":"folder Library add","alternatives":["folder Library add keyboard_arrow_up"]}],"features":["Collections","Organized assets"],"notes":"Library expands/collapses collections. Its label includes an arrow once collections exist.","status":"observed","expect":null},{"id":"library.create","category":"library","title":"Create collection / कलेक्शन","route":[{"label":"Create collection"}],"features":["Create collection immediately","Untitled collection","Rename and organize using its live controls"],"notes":"Creates an Untitled collection immediately. This is a real project change, not a preview form.","status":"observed","expect":null},{"id":"tools.list","category":"tools","title":"Tools / टूल्स","route":[{"label":"apps_spark_2 Tools"}],"features":["Saved custom tools","Open tool"],"notes":"No saved tool was present in the inspection project.","status":"observed","expect":null},{"id":"tools.create","category":"tools","title":"Create tool / टूल बनाएँ","route":[{"label":"add Create tool"}],"features":["Style morph","Voice over","Image filter","Describe a tool","Start generation"],"notes":"Tool generation was not run. Built tools expose their own controls.","status":"observed","expect":"Style morph Use preset styles to reimagine your image"},{"id":"view.settings","category":"view","title":"Project settings / प्रोजेक्ट सेटिंग्स","route":[{"label":"Settings","role":"button","position":"top"}],"features":["Grid","Batch","Grid size S M L","Sound on hover","Return silent videos","Show tile details","Clear prompt on submit"],"notes":"Top-bar Settings is different from Agent Settings and Direct Settings trigger.","status":"observed","expect":"Sound on hover toggle"},{"id":"view.sidebar","category":"view","title":"Sidebar / साइडबार","route":[{"label":"left_panel_close Collapse"}],"features":["Collapse","Expand"],"notes":"Collapse hides labels. Restore with the observed left_panel_open button. Clash means Collapse here.","status":"observed","expect":null},{"id":"direct.settings","category":"direct","title":"Direct settings / डायरेक्ट सेटिंग्स","route":[{"mode":"direct"},{"label":"Settings trigger"}],"features":["Image or Video","Aspect ratio","Model family","Output count","Credits"],"notes":"Switches to Direct Mode without generating. Read current model capabilities before changing settings.","status":"observed","expect":"image Image"},{"id":"direct.image","category":"direct","title":"Image generation / इमेज","route":[{"mode":"direct"},{"label":"Settings trigger"},{"label":"image Image","role":"radio"}],"features":["16:9 4:3 1:1 3:4 9:16","Model","Quality Low Medium High","x1 x2 x3 x4","Credit estimate"],"notes":"Observed models: Nano Banana Pro, Nano Banana 2 Lite, Nano Banana 2.1. Availability can change.","status":"observed","expect":"Select model family"},{"id":"direct.video","category":"direct","title":"Video generation / वीडियो","route":[{"mode":"direct"},{"label":"Settings trigger"},{"label":"videocam Video","role":"radio"}],"features":["Frames","Ingredients","16:9 9:16","Model","Resolution","Duration","x1 x2 x3 x4","Credit estimate"],"notes":"Observed Omni 1.2 Flash, Omni 1.1 Flash and Veo 3.1 Lite/Fast/Quality. Do not assume every model supports every setting.","status":"observed","expect":"crop_free Frames"},{"id":"trash.list","category":"trash","title":"Trash / ट्रैश","route":[{"label":"delete Trash"}],"features":["Restore all","Delete all","Individual trashed assets"],"notes":"Empty Trash observed. Permanent delete is never an inspection action.","status":"observed","expect":"undo Restore all"},{"id":"agent.chat","category":"agent","title":"Agent conversation / एजेंट चैट","route":[{"mode":"agent"}],"features":["Flow Agent toggle","Use side panel","Prompt","Conversation","Session history","Agent settings"],"notes":"Opens the agent side panel without sending a message.","status":"observed","expect":null,"expectHeading":null},{"id":"agent.settings","category":"agent","title":"Agent settings / एजेंट सेटिंग्स","route":[{"mode":"agent"},{"label":"Agent settings","role":"button"}],"features":["Generation confirmation","Image defaults","Video defaults","Instructions"],"notes":"Project-specific settings. Do not change confirmation or defaults without request.","status":"observed","expect":null,"expectHeading":"Agent settings"},{"id":"agent.image_defaults","category":"agent","title":"Agent image defaults / इमेज डिफ़ॉल्ट","route":[{"mode":"agent"},{"label":"Agent settings","role":"button"},{"labelPrefix":"image Image defaults","role":"button"}],"features":["Image model","Aspect ratio","Output count","Quality"],"notes":"Inspect live options; changes affect project defaults.","status":"observed","expect":null,"expectHeading":"Image defaults"},{"id":"agent.video_defaults","category":"agent","title":"Agent video defaults / वीडियो डिफ़ॉल्ट","route":[{"mode":"agent"},{"label":"Agent settings","role":"button"},{"labelPrefix":"videocam Video defaults","role":"button"}],"features":["Video model","Aspect ratio","Output count"],"notes":"Inspect live options; changes affect project defaults.","status":"observed","expect":null,"expectHeading":"Video defaults"},{"id":"agent.history","category":"agent","title":"Agent session history / सेशन इतिहास","route":[{"mode":"agent"},{"label":"Open session history","role":"button"}],"features":["Session list","Create new session","Open existing session"],"notes":"Opening history does not create or switch a session.","status":"observed","expect":null,"expectHeading":"Session history"},{"id":"agent.memory","title":"Agent Memory / एजेंट मेमोरी","category":"agent","route":[{"mode":"agent"},{"label":"Agent settings","role":"button"}],"features":["Add new","Memory title","Memory description","Use memory","Add reference","Delete memory"],"notes":"Project-specific Memory replaces the earlier Agent instructions UI. Open settings to inspect. Add new creates a blank entry; mutate only on explicit request. Use fresh controls, match the exact entry, and verify persistence by reopening. Never delete or change unrelated entries.","status":"observed","expect":null,"expectHeading":"Agent settings"},{"id":"agent.instructions","title":"Agent instructions (Memory) / एजेंट निर्देश","category":"agent","route":[{"mode":"agent"},{"label":"Agent settings","role":"button"}],"features":["Add new","Memory title","Memory description","Use memory","Add reference","Delete memory"],"notes":"Project-specific Memory replaces the earlier Agent instructions UI. Open settings to inspect. Add new creates a blank entry; mutate only on explicit request. Use fresh controls, match the exact entry, and verify persistence by reopening. Never delete or change unrelated entries.","status":"observed","expect":null,"expectHeading":"Agent settings"}]};
   // FLOW_CONTROL_RUNTIME_BEGIN
   const semanticTargets = new Map();
   let semanticSequence = 0;
@@ -176,7 +179,7 @@
       const checked=checkedState(el), selected=el.getAttribute('aria-selected')==='true'||el.getAttribute('aria-pressed')==='true'||checked===true;
       const editable=el.matches('textarea,input:not([type="file"]):not([type="password"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),[contenteditable="true"],[role="textbox"]');
       const group=el.closest('fieldset,[role="radiogroup"],[role="group"],[role="dialog"]');
-      const item={targetId,role,label:name,disabled:!!el.disabled||el.getAttribute('aria-disabled')==='true',readOnly:!!el.readOnly,selected,checked,expanded:el.getAttribute('aria-expanded'),value:editable?String(el.isContentEditable?el.innerText:el.value??'').slice(0,10000):null,group:group?(group.getAttribute('aria-label')||group.querySelector('legend,h1,h2,h3')?.textContent||'').trim().slice(0,160):'',x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
+      const item={targetId,role,label:name,displayText:editable?'':String(el.innerText||'').trim().replace(/\s+/g,' ').slice(0,180),disabled:!!el.disabled||el.getAttribute('aria-disabled')==='true',readOnly:!!el.readOnly,selected,checked,expanded:el.getAttribute('aria-expanded'),value:editable?String(el.isContentEditable?el.innerText:el.value??'').slice(0,10000):null,group:group?(group.getAttribute('aria-label')||group.querySelector('legend,h1,h2,h3')?.textContent||'').trim().slice(0,160):'',x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
       semanticTargets.set(targetId,{el,name,role,url:location.href,at:Date.now()});items.push(item);
     }
     const headings=[...document.querySelectorAll('h1,h2,h3,[role="dialog"] [role="heading"]')].filter(el=>visiblyRendered(el,8,8)).map(el=>el.textContent.trim()).slice(0,30);
@@ -246,8 +249,11 @@
     if(!section)return {ok:false,error:'UNKNOWN_SECTION',available:FLOW_CONTROL_CATALOG.sections.map(s=>s.id)};
     const steps=[];
     for(const step of section.route){
+      const settingsVisible=inspectUi().headings.includes('Agent settings');
+      if(step.mode==='agent' && settingsVisible && section.route.some(s=>s.label==='Agent settings')) {steps.push({mode:'agent',alreadySelected:true});continue;}
+      if(step.label==='Agent settings' && settingsVisible) {steps.push({label:step.label,alreadySelected:true});continue;}
       if(step.mode){const r=step.mode==='direct'?await openDirectMode():await openAgentExpanded();if(r?.ok===false)return {...r,section:id,steps};steps.push({mode:step.mode});continue;}
-      let scan=inspectUi(),matches=scan.controls.filter(c=>[step.label,...(step.alternatives||[])].includes(c.label)&&(!step.role||c.role===step.role));
+      let scan=inspectUi(),matches=scan.controls.filter(c=>(step.labelPrefix?c.label.startsWith(step.labelPrefix):[step.label,...(step.alternatives||[])].includes(c.label))&&(!step.role||c.role===step.role));
       if(step.position==='top')matches=matches.filter(c=>c.y<100);
       if(step.position==='bottom')matches=matches.filter(c=>c.y>innerHeight*.45);
       if(matches.length!==1)return {ok:false,error:matches.length?'AMBIGUOUS_CONTROL':'OPEN_EDITOR_OR_CLOSE_PANEL_FIRST',section:id,expected:step,steps,controls:scan.controls};
@@ -257,7 +263,7 @@
     }
     let scan=inspectUi();
     for(let i=0;section.expect&&!scan.controls.some(c=>c.label===section.expect)&&i<6;i++){await new Promise(r=>setTimeout(r,250));scan=inspectUi();}
-    const verified=!section.expect?null:scan.controls.some(c=>c.label===section.expect);
+    const verified=section.expectHeading ? scan.headings.includes(section.expectHeading) : !section.expect?null:scan.controls.some(c=>c.label===section.expect);
     return {...scan,ok:verified!==false,section:id,navigationVerified:verified,steps,...(verified===false?{error:'DESTINATION_NOT_VERIFIED'}:{})};
   }
   // FLOW_CONTROL_RUNTIME_END
@@ -285,18 +291,28 @@
   globalThis.__FLOW_SUPER_SYNC_UNLOAD__ = () => {observer.disconnect();clearTimeout(timer);clearInterval(heartbeat);window.removeEventListener('message',onNetworkMessage);chrome.runtime.onMessage.removeListener(onActionMessage);};
 
   async function trustedClick(el, options={}) {
-    if(!visible(el)) throw Error('CONTROL_NOT_VISIBLE');
-    el.scrollIntoView({block:'center',inline:'center'});
-    const r=el.getBoundingClientRect();
+    if(!el?.isConnected || !visible(el)) throw Error('CONTROL_NOT_VISIBLE');
+    el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    // Scrolling and composer expansion can move controls asynchronously. Only
+    // dispatch once the same enabled element and hit target stay stable.
+    let last=null, stable=0, point=null;
+    for(let i=0;i<40;i++) {
+      if(!el.isConnected || !visible(el) || el.disabled || el.getAttribute('aria-disabled')==='true') throw Error('CONTROL_CHANGED_INSPECT_AGAIN');
+      const r=el.getBoundingClientRect(), x=Math.round(r.left+r.width/2), y=Math.round(r.top+r.height/2);
+      const hit=x>=0&&y>=0&&x<innerWidth&&y<innerHeight?document.elementFromPoint(x,y):null;
+      const valid=hit && (hit===el || el.contains(hit));
+      if(valid && last && last.x===x && last.y===y) stable++; else stable=0;
+      last=valid?{x,y}:null; point=last;
+      if(stable>=5) break;
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    if(stable<5 || !point) throw Error('CONTROL_UNSTABLE_OR_OCCLUDED_INSPECT_AGAIN');
     const result=await chrome.runtime.sendMessage({
-      type:'FLOW_TRUSTED_CLICK',
-      x:r.left+r.width/2,
-      y:r.top+r.height/2,
-      button:options.button||'left',
-      ctrlKey:!!options.ctrlKey,
+      type:'FLOW_TRUSTED_CLICK', x:point.x, y:point.y,
+      button:options.button||'left', ctrlKey:!!options.ctrlKey,
       key:options.key||'Enter'
     });
-    if(!result?.ok) throw Error(result?.error||'TRUSTED_CLICK_FAILED');
+    if(!result?.ok) throw Error('CLICK_OUTCOME_UNKNOWN_INSPECT_BEFORE_RETRY:'+String(result?.error||'bridge failure'));
   }
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   async function waitFor(check,timeout=280) {
@@ -314,7 +330,7 @@
     await waitFor(()=>!!findAgentToggleButtonInfo().btn,850);
     let toggle=findAgentToggleButtonInfo();
     if(!toggle.btn) return {ok:false,status:'AGENT_TOGGLE_NOT_FOUND',stepsExecuted:{closedDrawerX,toggledOffAgentButton},hud:hud().hudLine};
-    if(toggle.isActive || closedDrawerX) {
+    if(toggle.isActive) {
       await trustedClick(toggle.btn);toggledOffAgentButton=true;
       await waitFor(()=>!findAgentToggleButtonInfo().isActive,450);
       if(findAgentToggleButtonInfo().isActive && !findAgentDrawerCloseButton()) {
@@ -322,7 +338,7 @@
         if(retry) {retry.click();await waitFor(()=>!findAgentToggleButtonInfo().isActive,250);}
       }
     }
-    directModeConfirmedByToggle=toggledOffAgentButton && !findAgentDrawerCloseButton() && !chatInput();
+    directModeConfirmedByToggle=!!findAgentToggleButtonInfo().btn && !findAgentToggleButtonInfo().isActive && !findAgentDrawerCloseButton();
     const state=hud();publish(state);
     return {ok:state.isDirectMode,status:state.isDirectMode?'DIRECT_MODE_OPENED':'DIRECT_MODE_UNCONFIRMED',stepsExecuted:{closedDrawerX,toggledOffAgentButton},hud:state.hudLine,godEyeReport:state.godEyeReport};
   }
@@ -342,7 +358,7 @@
     let expandClicked=false,expandFallbackClicked=false;
     if(!findAgentDrawerCloseButton()) {
       const r=(findAgentToggleButtonInfo().btn||toggle.btn).getBoundingClientRect();
-      const findExpand=()=>controls().find(el=>{const e=el.getBoundingClientRect();return e.left>r.left&&e.left<r.left+650&&e.top>r.top-130&&e.top<r.top+30&&/expand|open_in_full|fullscreen|open panel/i.test(label(el));});
+      const findExpand=()=>controls().find(el=>{const e=el.getBoundingClientRect();return e.left>r.left-160&&e.left<r.left+650&&e.top>r.top-130&&e.top<r.top+30&&/expand|open_in_full|fullscreen|open panel|use side panel|right_panel_open/i.test(label(el));});
       await waitFor(()=>!!findExpand()||hud().isAgentExpanded,400);
       const expand=findExpand();
       if(expand) {await trustedClick(expand);expandClicked=true;}
@@ -350,7 +366,7 @@
     await waitFor(()=>hud().isAgentExpanded,750);
     if(!hud().isAgentExpanded && findAgentToggleButtonInfo().isActive) {
       const r=(findAgentToggleButtonInfo().btn||toggle.btn).getBoundingClientRect();
-      const retry=controls().find(el=>{const e=el.getBoundingClientRect();return e.left>r.left&&e.left<r.left+650&&e.top>r.top-130&&e.top<r.top+30&&/expand|open_in_full|fullscreen/i.test(label(el));});
+      const retry=controls().find(el=>{const e=el.getBoundingClientRect();return e.left>r.left-160&&e.left<r.left+650&&e.top>r.top-130&&e.top<r.top+30&&/expand|open_in_full|fullscreen|use side panel|right_panel_open/i.test(label(el));});
       if(retry) {retry.click();expandFallbackClicked=true;await waitFor(()=>hud().isAgentExpanded,500);}
     }
     const state=hud();publish(state);
@@ -384,40 +400,26 @@
     if(!opened.ok) throw Error(opened.status);
     const input=chatInput(); if(!input) throw Error('CHAT_INPUT_NOT_FOUND');
     setInput(input,text);
-    const findSend = () => controls().find(el=>/send|generate|submit|arrow_forward/i.test(label(el)) && !el.disabled);
+    const findSend = () => controls().find(el=>/send|generate|generation|submit|arrow_forward/i.test(label(el)) && !el.disabled);
     await waitFor(() => !!findSend(), 800);
     let send = findSend();
-    if(!send) {
-      send = controls().find(el=>/send|generate|submit|arrow_forward/i.test(label(el)));
-      if(send) {
-        send.removeAttribute('disabled');
-        send.disabled = false;
-      }
-    }
-    if(send) {
-      await trustedClick(send);
-    } else {
-      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-    }
-    return {ok:true,status:'SENT'};
+    if(!send) throw Error('AGENT_SEND_UNAVAILABLE');
+    await trustedClick(send,{key:'none'});
+    return {ok:true,status:'SUBMISSION_ATTEMPTED_VERIFY_CHAT'};
   }
   async function batchScenes(scenes) {
     if(!Array.isArray(scenes)||!scenes.length) throw Error('SCENES_REQUIRED');
-    const lines=scenes.map((s,i)=>`Scene ${i+1} ${String(s).trim().replace(/^Scene\s+\d+\s*/i,'')}`);
-    return sendChat(`Generate one visual for each scene in serial order.\n${lines.join('\n')}`);
+    if(scenes.length===1)return sendChat(String(scenes[0]).trim());
+    const lines=scenes.map((s,i)=>/^Scene\s+\d+\b/i.test(String(s).trim())?String(s).trim():`Scene ${i+1}: ${String(s).trim()}`);
+    return sendChat(lines.join('\n\n'));
   }
   async function smartRouteScenes(scenesInput, forceAgentMode=false) {
     const scenesArray = Array.isArray(scenesInput) ? scenesInput : [String(scenesInput)];
     if (!scenesArray.length || scenesArray.some(scene=>!String(scene).trim())) throw Error('SCENES_REQUIRED');
-    const currentHud = hud();
-    if (/unusual activity|too quickly/i.test(currentHud.lastToast||'')) directRateLimited = true;
-    if (scenesArray.length >= 3 || forceAgentMode === true || directRateLimited) {
-      const opened = await openAgentExpanded();
-      if (!opened.ok) return {...opened,routedTo:'AGENT_EXPANDED',sceneCount:scenesArray.length,hud:hud().hudLine};
-      const sent = await batchScenes(scenesArray);
-      return {...sent,routedTo:'AGENT_EXPANDED',sceneCount:scenesArray.length,hud:hud().hudLine};
-    }
-    return {ok:true,routedTo:'DIRECT_MODE_ALLOWED',sceneCount:scenesArray.length,hud:currentHud.hudLine};
+    const opened = await openAgentExpanded();
+    if (!opened.ok) return {...opened,routedTo:'AGENT_EXPANDED',sceneCount:scenesArray.length,hud:hud().hudLine};
+    const sent = await batchScenes(scenesArray);
+    return {...sent,routedTo:'AGENT_EXPANDED',sceneCount:scenesArray.length,hud:hud().hudLine};
   }
   async function contactSheet() {
     const grid=detectAllCenterGridCards(),list=grid.map(c=>c.el); if(!list.length) throw Error('NO_MEDIA_CARDS');
@@ -468,7 +470,7 @@
       return {ok:false,status:'PARTIAL_EXPORT',count:0,requestedCount:1,exported:[{index:0,name:arg.expected_names[0],sourceUrl:arg.targetId,error:'SOURCE_REQUIRES_EXTENSION_FETCH'}]};
     }
     const grid=arg?.value==='editor_video' && /\/edit\//.test(location.pathname)
-      ? [...document.querySelectorAll('video')].filter(el=>el.currentSrc||el.src).map((mediaEl,index)=>({index,mediaEl,name:`Editor video ${index}`}))
+      ? [...document.querySelectorAll('video')].filter(el=>el.currentSrc||el.src).map((mediaEl,index)=>({index,mediaEl,type:'VIDEO',name:`Editor video ${index}`}))
       : detectAllCenterGridCards();
     const chosen=Array.isArray(arg?.indices) ? arg.indices : grid.filter(c=>c.selected).map(c=>c.index);
     if(!chosen.length || !chosen.every(Number.isInteger) || new Set(chosen).size!==chosen.length)
@@ -481,6 +483,7 @@
       const media=grid[idx].mediaEl, url=media?.currentSrc||media?.src||'';
       try {
         if(!url) throw Error('MEDIA_URL_MISSING');
+        if(grid[idx].type==='VIDEO' && media?.tagName!=='VIDEO') throw Error('VIDEO_NOT_LOADED_POSTER_ONLY_OPEN_VIDEO_FIRST');
         const originalUrl=/^https:\/\/flow\.google\.com\/asb\//.test(url) ? url.replace(/=s\d+(?:-[a-z]+)*$/, '=s0') : url;
         let response;
         try { response=await fetch(originalUrl,{credentials:'include',signal:AbortSignal.timeout(60000)}); }
@@ -492,6 +495,8 @@
         if(!response.ok) throw Error(`MEDIA_HTTP_${response.status}`);
         const blob=await response.blob();
         if(!blob.size || !/^(image|video)\//.test(blob.type)) throw Error('INVALID_MEDIA_RESPONSE');
+        if(grid[idx].type==='VIDEO' && !blob.type.startsWith('video/')) throw Error('VIDEO_EXPORT_RETURNED_NON_VIDEO');
+        if(grid[idx].type==='IMAGE' && !blob.type.startsWith('image/')) throw Error('IMAGE_EXPORT_RETURNED_NON_IMAGE');
         let width=0,height=0;
         if(blob.type.startsWith('image/')) {
           const bitmap=await createImageBitmap(blob); width=bitmap.width;height=bitmap.height;bitmap.close();
@@ -499,9 +504,9 @@
         const dataUrl=await new Promise((resolve,reject)=>{
           const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
         });
-        exported.push({index:idx,name:grid[idx].name,dataUrl,sourceUrl:response.url||originalUrl,width,height,
+        exported.push({index:idx,name:grid[idx].name,mediaType:grid[idx].type,dataUrl,sourceUrl:response.url||originalUrl,width,height,
           quality:width&&Math.min(width,height)<720?'preview':'source_resolution',via:'source_fetch'});
-      } catch(error) { exported.push({index:idx,name:grid[idx].name,error:String(error),sourceUrl:url}); }
+      } catch(error) { exported.push({index:idx,name:grid[idx].name,mediaType:grid[idx].type,error:String(error),sourceUrl:url}); }
     }
     const count=exported.filter(x=>x.dataUrl).length;
     return {ok:count===chosen.length,status:count===chosen.length?'EXPORTED':'PARTIAL_EXPORT',count,requestedCount:chosen.length,exported};

@@ -176,7 +176,8 @@
 
 
         if (inputEl.tagName.toLowerCase() === "textarea" || inputEl.tagName.toLowerCase() === "input") {
-            var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
+            var proto = inputEl.tagName.toLowerCase() === "textarea" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+            var nativeSetter = Object.getOwnPropertyDescriptor(proto, "value");
             if (nativeSetter && nativeSetter.set) {
                 nativeSetter.set.call(inputEl, promptText);
             } else {

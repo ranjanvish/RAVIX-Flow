@@ -3,7 +3,7 @@
   "name": "RAVIX Flow",
   "short_name": "RAVIX Flow",
   "author": "Ranjan Vishwakarma",
-  "version": "10.0.101",
+  "version": "10.0.144",
   "description": "Connect coding agents to Google Flow direct generation and Agent batches with live connection status by Ranjan Vishwakarma.",
   "icons": {
     "16": "icons/icon16.png",

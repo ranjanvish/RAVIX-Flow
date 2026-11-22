@@ -49,16 +49,27 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 
 // Fast 1200ms polling loop while Service Worker is awake
-setInterval(() => {
-    pollHubAndSyncState();
-}, 1200);
+// NOTE: setInterval does NOT keep MV3 service workers alive — the chrome.alarms
+// handler above is the reliable heartbeat. This interval only runs while the SW
+// is already awake from an alarm or message event.
+let _telepathyPollTimer = null;
+function startFastPoll() {
+    if (_telepathyPollTimer) return;
+    _telepathyPollTimer = setInterval(() => {
+        pollHubAndSyncState();
+    }, 1200);
+}
+startFastPoll();
 
 
 async function pollHubAndSyncState() {
+    const ac = new AbortController();
+    const timeout = setTimeout(() => ac.abort(), 8000);
     try {
         const res = await fetch(`${RAVIX_HUB_URL}/flow_get_job?job_id=@latest_job_id`, {
             method: "GET",
-            headers: { "X-Ravix-Agent": "RAVIX-Flow-v8.0.9" }
+            headers: { "X-Ravix-Agent": "RAVIX-Flow-v8.0.9" },
+            signal: ac.signal
         });
 
 
@@ -98,6 +109,8 @@ async function pollHubAndSyncState() {
         }
     } catch (err) {
         hubOnlineState = false;
+    } finally {
+        clearTimeout(timeout);
     }
 }
 
@@ -198,7 +211,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem, suggest) => {
         const cleanSlug = sanitizePromptForFilename(currentActivePrompt);
 
 
-        const newRelativeFilename = `RAVIX_Flow_${safeJobTag}_${safeRatio}_{ext}`;
+        const newRelativeFilename = `RAVIX_Flow_${safeJobTag}_${safeRatio}_${ext}`;
 
 
         if (currentActiveJobId) {

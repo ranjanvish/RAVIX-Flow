@@ -1,0 +1,31 @@
+const assert=require('assert'),fs=require('fs'),vm=require('vm');
+const source=fs.readFileSync(__dirname+'/assets/flow-agent-content.js','utf8');
+const c={innerWidth:1920,innerHeight:1080,location:{href:'https://flow.google.com/project/test'},document:{querySelectorAll:()=>[],querySelector:()=>null,body:{innerText:''},addEventListener:()=>{}},chrome:{runtime:{sendMessage:async()=>({ok:true}),onMessage:{addListener:()=>{}}}},window:{addEventListener:()=>{},FlowSuperSync:{}},getComputedStyle:()=>({}),HTMLElement:function(){},module:{exports:{}},setTimeout,clearTimeout,setInterval,clearInterval,console};
+c.globalThis=c;vm.createContext(c);vm.runInContext(source,c);const f=c.module.exports.promptText;
+for(const mediaType of ['image','video']){
+ const single=f({mode:'agent',mediaType,prompts:['A scene'],aspectRatio:'9:16',aspectRatioExplicit:true});
+ assert(single.startsWith('Aspect ratio: 9:16')); assert(single.includes(`Generate exactly one ${mediaType}`)); assert(single.endsWith('A scene'));
+ const batch=f({mode:'agent',mediaType,prompts:['Scene 1: A 4 seconds','Scene 2: B 6 seconds'],requestedModel:'Example Model'});
+ assert(batch.includes(`Generate exactly 2 ${mediaType}s in total: one ${mediaType} for each of the 2 scenes`)); if(mediaType==='video')assert(batch.startsWith('Duration: Scene 1: 4 seconds; Scene 2: 6 seconds.')); 
+ assert(batch.includes('Use the model Example Model.'));assert(batch.includes('Scene 1: A 4 seconds'));assert(batch.includes('Scene 2: B 6 seconds'));assert(batch.includes('unless a scene explicitly specifies another quantity'));
+}
+console.log('Production prompt builder: single and batch image/video quantity, exceptions, model, ratio and duration passed');
+const ready=c.module.exports.batchReadyForRename;
+const baseline=new Set(['I have generated 7 images']);
+const args={messages:["I've generated 7 images across the scenes."],baseline,readyCount:7,generatingCount:0,expected:7,busy:false};
+assert(ready(args));assert(!ready({...args,busy:true}));assert(!ready({...args,generatingCount:1}));assert(!ready({...args,readyCount:6}));assert(!ready({...args,messages:['I have generated 7 images']}));assert(!ready({...args,messages:['I will generate 7 images']}));
+console.log('Rename readiness: fresh completion, all cards ready, busy and baseline guards passed');
+const ordered=f({mode:'agent',mediaType:'video',aspectRatio:'9:16',aspectRatioExplicit:true,requestedModel:'Omni 1.1 Flash',prompts:['Scene 3: river, 4 seconds','Scene 4: sky, 6 seconds']});
+assert(ordered.indexOf('Aspect ratio:') < ordered.indexOf('Duration:'));
+assert(ordered.indexOf('Duration:') < ordered.indexOf('Use the model'));
+assert(ordered.indexOf('Use the model') < ordered.indexOf('Generate exactly'));
+assert(ordered.includes('Duration: Scene 3: 4 seconds; Scene 4: 6 seconds.'));
+const unknown=f({mode:'agent',mediaType:'video',prompts:['A quiet sunrise']});
+assert(!unknown.includes('Aspect ratio:'));assert(!unknown.includes('Duration:'));assert(!unknown.includes('Use the model'));
+console.log('Requested header ordering and unspecified settings passed');
+const effective=f({mode:'agent',mediaType:'image',aspectRatio:'1:1',aspectRatioExplicit:false,prompts:['A blue kite']});
+assert(effective.startsWith('Aspect ratio: 1:1'));console.log('Effective RAVIX aspect ratio appears even when defaulted');
+const point=c.module.exports.clickablePoint; c.getComputedStyle=()=>({visibility:'visible',display:'block'});
+const button=Object.create(c.HTMLElement.prototype); button.disabled=false; button.getAttribute=()=>null; button.getBoundingClientRect=()=>({left:10,top:10,width:40,height:20});button.contains=x=>x===button;
+assert(point(button,{elementFromPoint:()=>button}).ok);assert.equal(point(button,{elementFromPoint:()=>({tagName:'DIV'})}).reason,'control obscured');button.disabled=true;assert.equal(point(button,{elementFromPoint:()=>button}).reason,'control unavailable');
+console.log('Production pre-click target and obstruction checks passed');

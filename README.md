@@ -6,7 +6,7 @@
 
 > **Author**: Ranjan Vishwakarma ([@ranjanvish](https://github.com/ranjanvish))  
 > **Repository**: [https://github.com/ranjanvish/RAVIX-Flow](https://github.com/ranjanvish/RAVIX-Flow)  
-> **Version**: `10.0.101`  
+> **Version**: `10.0.144`  
 > **Architecture**: Manifest V3 Google Flow Browser Extension & Agent Automation Bridge
 
 ---

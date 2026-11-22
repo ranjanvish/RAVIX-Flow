@@ -34,7 +34,7 @@ async function flowAgentSendEvent(message) {
   if(flowAgentTerminalRuns.has(message.runId)) return {ok:true,ignored:true};
   if(message.event==="completed") {
     await Promise.all(flowAgentTransfers.get(message.runId)||[]);
-    if((flowAgentFileCounts.get(message.runId)||0) < (flowAgentActive?.expected || 1)) {
+    if(message.liveReady!==true && (flowAgentFileCounts.get(message.runId)||0) < (flowAgentActive?.expected || 1)) {
       message={...message,event:"failed",message:"Flow finished, but no media file was captured. Check the Flow tab and retry."};
     }
   }
@@ -51,6 +51,7 @@ async function flowAgentSendEvent(message) {
   }
   if (states[message.event]) payload.status=states[message.event];
   if (message.progress !== undefined) payload.progress=message.progress;
+  if(message.liveReady===true) { payload.liveReady=true; payload.observedMedia=message.observedMedia; }
   if (Array.isArray(message.skippedScenes)) payload.skippedScenes=message.skippedScenes;
   if(states[message.event]) payload.progress=message.event==="completed"?100:payload.progress;
   // Recheck after transfers settle: a failed download must never become success.
@@ -135,7 +136,12 @@ async function flowAgentStartJob(job) {
   const prefs = await chrome.storage.local.get("fa:agentAlwaysApprove");
   const request = { ...job, autoApprove: prefs["fa:agentAlwaysApprove"] === true };
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["assets/flow_super_sync.js","assets/flow-agent-content.js"] }).catch(() => {});
-  let reply = await chrome.tabs.sendMessage(tab.id, { type: "flow-agent:start", request }).catch((error) => ({ ok: false, error: error.message }));
+  // Content may need to wait for an Agent acknowledgement. Resolve safely if
+  // the page never replies; a dispatched request must not be repeated.
+  let reply = await Promise.race([
+    chrome.tabs.sendMessage(tab.id, { type: "flow-agent:start", request }).catch((error) => ({ ok: false, error: error.message })),
+    new Promise(resolve=>setTimeout(()=>resolve({ok:false,error:'Start acknowledgement timed out; inspect Flow before retrying.'}),90000))
+  ]);
   if(!reply?.ok && /Receiving end does not exist/i.test(reply?.error||"")) {
     for(let i=0;i<60;i++) {
       const state=await chrome.tabs.get(tab.id);
@@ -146,7 +152,7 @@ async function flowAgentStartJob(job) {
     reply=await chrome.tabs.sendMessage(tab.id,{type:"flow-agent:start",request}).catch(error=>({ok:false,error:error.message}));
   }
   if (!reply?.ok) {
-    if (/message (port|channel) closed|page navigated/i.test(reply?.error || "")) {
+    if (/message (port|channel) closed|page navigated|acknowledgement timed out/i.test(reply?.error || "")) {
       await flowAgentSendEvent({runId:job.runId,event:"needs_attention",message:"Flow lost the reply after dispatch. Inspect the tab before resubmitting."});
       return;
     }
@@ -197,8 +203,10 @@ async function flowAgentReceiveFile(message, sender) {
       }
     }
     if(flowAgentTerminalRuns.has(message.runId)) return;
-    await flowAgentPost("/job_update",{runId:message.runId,base64Data,mediaType,
+    const saved=await flowAgentPost("/job_update",{runId:message.runId,base64Data,mediaType,
       status:"running",progress:90});
+    if(saved.is_thumbnail===true) throw Error('Only a video thumbnail was captured; the actual video is still missing.');
+    if(!saved.filePath) throw Error('The hub did not confirm a saved media file.');
     flowAgentFileCounts.set(message.runId,(flowAgentFileCounts.get(message.runId)||0)+1);
     return {ok:true};
   } catch (error) {
@@ -215,12 +223,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if(!message.runId) return;
     }
     if (message.event === "media" && (typeof message.url === "string" || typeof message.base64Data === "string")) {
-      const transfer=flowAgentReceiveFile(message,sender);
-      const list=flowAgentTransfers.get(message.runId)||[];
-      list.push(transfer);
-      flowAgentTransfers.set(message.runId,list);
-      transfer.then(respond).catch(error=>respond({ok:false,error:String(error)}));
-      return true;
+      // Do not automatically fetch or save generation results. Explicit export is separate.
+      respond({ok:false,error:"Automatic media capture is disabled; download only on explicit user request."});
+      return false;
     } else {
       void flowAgentSendEvent(message).catch(() => {});
     }
@@ -265,13 +270,14 @@ async function flowAgentPollControl() {
       // in the extension context with its existing media host permissions.
       if(control.action==="download_selected_zip" && result?.exported) {
         for(const item of result.exported) {
-          if(item.dataUrl || !/^https:\/\/(?:flow\.google\.com\/asb\/|flow-content\.google\/)/.test(item.sourceUrl||"")) continue;
+          if(item.dataUrl || /POSTER_ONLY|NON_VIDEO|NON_IMAGE/.test(item.error||'') || !/^https:\/\/(?:flow\.google\.com\/asb\/|flow-content\.google\/)/.test(item.sourceUrl||"")) continue;
           try {
-            const page=await chrome.scripting.executeScript({target:{tabId:tab.id},world:"MAIN",args:[item.sourceUrl],func:async url=>{
+            const page=await chrome.scripting.executeScript({target:{tabId:tab.id},world:"MAIN",args:[item.sourceUrl,item.mediaType],func:async (url,expectedType)=>{
               const response=await fetch(url,{credentials:"include",signal:AbortSignal.timeout(60000)});
               if(!response.ok) throw Error(`MEDIA_HTTP_${response.status}`);
               const blob=await response.blob();
               if(!blob.size || !/^(image|video)\//.test(blob.type)) throw Error("INVALID_MEDIA_RESPONSE");
+              if(expectedType && !blob.type.toLowerCase().startsWith(expectedType.toLowerCase()+"/")) throw Error("MEDIA_TYPE_MISMATCH");
               return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob);});
             }}).catch(()=>[]);
             if(page[0]?.result) {item.dataUrl=page[0].result;item.via="page_source_fetch";delete item.error;continue;}
@@ -279,6 +285,7 @@ async function flowAgentPollControl() {
             if(!response.ok) throw Error(`MEDIA_HTTP_${response.status}`);
             const blob=await response.blob();
             if(!blob.size || !/^(image|video)\//.test(blob.type)) throw Error("INVALID_MEDIA_RESPONSE");
+            if(item.mediaType && !blob.type.toLowerCase().startsWith(item.mediaType.toLowerCase()+"/")) throw Error("MEDIA_TYPE_MISMATCH");
             const bytes=new Uint8Array(await blob.arrayBuffer());
             let binary="";
             for(let offset=0;offset<bytes.length;offset+=32768) binary+=String.fromCharCode(...bytes.subarray(offset,offset+32768));
@@ -327,7 +334,7 @@ async function flowAgentPollControl() {
   if(control.type==="asset") {
     try {
       await chrome.scripting.executeScript({target:{tabId:tab.id},files:["assets/flow-asset-engine-v5.js"]});
-      const result = await chrome.tabs.sendMessage(tab.id, {type:"flow-asset:action",...control});
+      const result = await chrome.tabs.sendMessage(tab.id, {...control,type:"flow-asset:action"});
       await flowAgentPost("/asset_action/result", {actionId:control.actionId,...result,status:result?.ok?"completed":"failed"});
     } catch(error) {
       await flowAgentPost("/asset_action/result", {actionId:control.actionId,ok:false,status:"failed",error:String(error)}).catch(()=>{});
@@ -381,6 +388,13 @@ async function flowAgentPoll() {
           // regenerate, cancel, or mark it failed: surface it for inspection.
           if(state.status === "running" && state.updatedAt && Date.now()-state.updatedAt > 180000) {
             await flowAgentPost("/job_update", {runId:active.runId,status:"needs_attention",message:"No job update for three minutes. Generation may still be running: inspect Flow and this run before any retry."});
+          }
+          if(state.status === "needs_attention") {
+            // Release only the local monitor; a submitted Flow operation can still finish.
+            // Never retry or press Flow's Stop as part of this recovery.
+            await chrome.tabs.sendMessage(active.tabId,{type:"flow-agent:release",runId:active.runId}).catch(()=>{});
+            if(flowAgentActive?.runId===active.runId) flowAgentActive=null;
+            continue;
           }
           if(["cancelled","failed","completed","stopped"].includes(state.status)) {
             await chrome.tabs.sendMessage(active.tabId,{type:"flow-agent:stop",runId:active.runId}).catch(()=>{});

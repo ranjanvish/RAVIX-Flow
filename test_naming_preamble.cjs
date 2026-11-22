@@ -1,0 +1,10 @@
+const assert=require('assert'),fs=require('fs'),vm=require('vm');
+const source=fs.readFileSync(__dirname+'/assets/flow-agent-content.js','utf8');
+const c={innerWidth:1920,innerHeight:1080,location:{href:'https://flow.google.com/project/test'},document:{querySelectorAll:()=>[],querySelector:()=>null,body:{innerText:''},addEventListener:()=>{}},chrome:{runtime:{sendMessage:async()=>({ok:true}),onMessage:{addListener:()=>{}}}},window:{addEventListener:()=>{},FlowSuperSync:{}},getComputedStyle:()=>({}),HTMLElement:function(){},module:{exports:{}},setTimeout,clearTimeout,setInterval,clearInterval,console};c.globalThis=c;vm.createContext(c);vm.runInContext(source,c);
+const ack=c.module.exports.namingAcknowledged;
+assert(ack(['SCENE_NAMING_READY. I will follow the naming rule.']));
+assert(!ack(['Please reply starting with SCENE_NAMING_READY']));
+assert(!ack(['I will rename outputs']));
+assert(source.indexOf('await ensureNamingInstruction();') < source.indexOf('const text=promptText(request);'));
+assert(source.includes('Existing ingredients were preserved'));
+console.log('Naming initialization requires explicit acknowledgement before the creative prompt and preserves existing ingredients.');
