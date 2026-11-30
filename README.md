@@ -6,7 +6,7 @@
 
 > **Author**: Ranjan Vishwakarma ([@ranjanvish](https://github.com/ranjanvish))  
 > **Repository**: [https://github.com/ranjanvish/RAVIX-Flow](https://github.com/ranjanvish/RAVIX-Flow)  
-> **Version**: `10.0.144`  
+> **Version**: `10.0.147`  
 > **Architecture**: Manifest V3 Google Flow Browser Extension & Agent Automation Bridge
 
 ---
@@ -33,10 +33,18 @@
 
 ## Installation & Setup
 
-1. Open Chrome or Brave and navigate to `chrome://extensions/`.
-2. Enable **Developer mode** (toggle in the top-right corner).
-3. Click **Load unpacked** and select this directory.
-4. Open [Google Flow](https://flow.google.com/) and ensure the RAVIX Hub is running locally.
+### Option 1: Install from Release ZIP (Recommended)
+1. Download `RAVIX-Flow-v10.0.147.zip` from the [Releases](https://github.com/ranjanvish/RAVIX-Flow/releases) page and extract it to a permanent folder.
+2. Open Google Chrome or Brave and navigate to `chrome://extensions/` (or `brave://extensions/`).
+3. Enable **Developer mode** (toggle in the top-right corner).
+4. Click **Load unpacked** and select the extracted folder (containing `manifest.json`).
+5. Open [Google Flow](https://labs.google/fx/tools/flow) (or `flow.google.com`) and ensure the local **RAVIX Hub** (`http://127.0.0.1:17841`) from [ranjanvish/RAVIX](https://github.com/ranjanvish/RAVIX) is running.
+
+### Option 2: Clone Repository
+```bash
+git clone https://github.com/ranjanvish/RAVIX-Flow.git
+```
+Then follow steps 2–5 above and select the cloned `RAVIX-Flow` folder when clicking **Load unpacked**.
 
 ---
 
