@@ -6,7 +6,7 @@ console.log('=== RUNNING PRODUCTION EVALUATION: MEDIA TYPE & BATCH CAPTURE ===\n
 
 // 1. Test CLI Media Type Enforcement
 console.log('--- Test 1: Flow CLI Media Type Enforcement ---');
-const flowControl = require('../Source_Code_v9_Master/FlowControl/flow-control.cjs');
+const flowControl = require('./resources/FlowControl/flow-control.cjs');
 
 // Test 1A: Missing media_type rejects immediately
 assert.rejects(

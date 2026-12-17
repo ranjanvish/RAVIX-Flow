@@ -111,15 +111,14 @@ async function flowAgentStartJob(job) {
   await flowAgentPost("/job_update",{runId:job.runId,status:"running",message:"Extension received job; locating Flow tab.",progress:12});
   const tabs = await chrome.tabs.query({ url: ["https://flow.google.com/*", "https://labs.google/*"] });
   const tab = tabs.find((candidate) => candidate.active) || tabs.find((candidate) => candidate.id !== undefined)
-    || await chrome.tabs.create({url:"https://flow.google.com/",active:true});
+    || await chrome.tabs.create({url:"https://flow.google.com/",active:false});
   if (!tab?.id) {
     await flowAgentSendEvent({ runId: job.runId, event: "failed", message: "Open Google Flow in Brave or Chrome, then retry." });
     return;
   }
   flowAgentActive = { runId: job.runId, tabId: tab.id, expected: job.prompts?.length || 1 };
   await flowAgentPost("/job_update",{runId:job.runId,status:"running",message:"Extension received job; preparing Flow tab.",progress:15});
-  await chrome.tabs.update(tab.id,{active:true});
-  await chrome.windows.update(tab.windowId,{focused:true});
+  await flowAgentPost("/job_update",{runId:job.runId,backgroundAtDispatch:!tab.active});
   if(tab.status!=="complete") {
     for(let i=0;i<60;i++) {
       const state=await chrome.tabs.get(tab.id);

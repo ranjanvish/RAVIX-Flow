@@ -5,3 +5,9 @@ Thumbs.db
 *.tmp
 .vscode/
 .idea/
+/runtime/
+__pycache__/
+*.pyc
+/mcp.local.json
+/codex.local.toml
+*.sqlite3

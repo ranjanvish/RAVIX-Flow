@@ -672,7 +672,18 @@
     // The expanding composer can animate after input and move the button after
     // coordinates are read. Wait for a stable live control and hit-test before
     // dispatching the one and only trusted click. Never retry after dispatch.
-    let point, previousPoint=null, stableSamples=0;
+    let point={x:0,y:0}, clickResult;
+    if(document.hidden) {
+      send=submitButton(input);
+      const unchanged=String(input.value ?? input.innerText ?? '').replace(/\s+/gu,' ').trim()===actual.replace(/\s+/gu,' ').trim();
+      if(!send || !send.isConnected || !unchanged || document.querySelector('[aria-modal="true"]')) {
+        report(request.runId,'needs_attention',{message:'Background submit blocked: composer changed or a dialog needs attention.'});
+        activeRun=null;return;
+      }
+      send.click();
+      clickResult={ok:true};
+    } else {
+    let previousPoint=null, stableSamples=0;
     for(let attempt=0;attempt<40;attempt++) {
       send=submitButton(input);
       if(send && attempt===0) send.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
@@ -688,7 +699,8 @@
       report(request.runId,'needs_attention',{browserPrompt:actual,message:'Submit not attempted: '+(point?.reason||'control unavailable')+'. Inspect the Flow control and retry only after resolving it.'});
       activeRun=null;return;
     }
-    const clickResult=await chrome.runtime.sendMessage({type:"FLOW_TRUSTED_CLICK",x:point.x,y:point.y,button:"left",key:""}).catch(()=>null);
+    clickResult=await chrome.runtime.sendMessage({type:"FLOW_TRUSTED_CLICK",x:point.x,y:point.y,button:"left",key:""}).catch(()=>null);
+    }
     if(!clickResult?.ok){
       report(request.runId,'needs_attention',{browserPrompt:actual,message:`Submit outcome is unknown at (${point.x}, ${point.y}); the input bridge did not confirm the click. Inspect Flow before any retry.`});
       activeRun=null;return;

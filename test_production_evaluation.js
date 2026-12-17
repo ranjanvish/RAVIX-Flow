@@ -3,7 +3,7 @@ const fs = require('fs');
 const vm = require('vm');
 
 // 1. Read production source directly
-const sourcePath = 'C:\\Users\\ranja\\Documents\\Codex\\2026-10-18\\master-god-mode-upgrade-omniscient-neural-5\\RAVIX\\Chrome_Extension\\assets\\flow-agent-content.js';
+const sourcePath = require('path').join(__dirname,'assets','flow-agent-content.js');
 const sourceCode = fs.readFileSync(sourcePath, 'utf8');
 
 function HTMLElement() {}

@@ -93,7 +93,7 @@
                     var count = resp.telemetry.indexed_assets_in_ram || 0;
                     updateHudLabel("Hub Online • " + count + " Assets in RAM", false);
                 } else {
-                    updateHudLabel("Standby • Start RAVIX.exe (17841)", false);
+                    updateHudLabel("Standby • Start Flow MCP (17841)", false);
                 }
             });
         } catch (e) {}
