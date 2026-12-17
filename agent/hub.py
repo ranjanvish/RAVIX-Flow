@@ -85,7 +85,10 @@ class Handler(BaseHTTPRequestHandler):
                     ident=data['command_id'];jobs[ident].update(result=data,status='completed' if data.get('ok',False) else 'needs_review');eye['studio']=data;save();return self.reply({'ok':True})
                 if path=='/ravix_bin_sync':
                     presence['studio']={'seen':time.time()};eye['studio']=data;return self.reply({'ok':True})
-                if path=='/status':return self.reply({'ok':True,'hubVersion':'10.0.148','product':'RAVIX-Flow','install_root':str(ROOT),'pid':os.getpid(),'state_root':str(STATE)})
+                if path=='/status':
+                    current=presence.get('flow',{})
+                    tab=time.time()-current.get('seen',0)<15 and current.get('flowTab') is True
+                    return self.reply({'ok':True,'ready':True,'flowTab':tab,'hubVersion':'10.0.149','product':'RAVIX-Flow','install_root':str(ROOT),'pid':os.getpid(),'state_root':str(STATE)})
                 return self.reply({'ok':False,'error':'Unsupported endpoint: '+path},404)
         except Exception as e:self.reply({'ok':False,'error':str(e)},400)
 

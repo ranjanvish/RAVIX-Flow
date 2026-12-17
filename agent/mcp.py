@@ -28,7 +28,7 @@ for line in sys.stdin:
         if 'id' not in msg: continue
         method = msg['method']
         if method == 'initialize':
-            result = {'protocolVersion':msg.get('params',{}).get('protocolVersion','2024-11-05'),'capabilities':{'tools':{}},'serverInfo':{'name':tool['name'],'version':'10.0.148'}}
+            result = {'protocolVersion':msg.get('params',{}).get('protocolVersion','2024-11-05'),'capabilities':{'tools':{}},'serverInfo':{'name':tool['name'],'version':'10.0.149'}}
         elif method == 'ping': result = {}
         elif method == 'tools/list': result = {'tools':[tool]}
         elif method == 'tools/call':

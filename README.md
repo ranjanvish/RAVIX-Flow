@@ -1,6 +1,6 @@
-## Standalone Windows x64 · v10.0.148
+## Standalone Windows x64 · v10.0.149
 
-[Download RAVIX-Flow with MCP and runtime](https://github.com/ranjanvish/RAVIX-Flow/releases/download/v10.0.148/RAVIX-Flow-Windows.zip) · [Release checksums](https://github.com/ranjanvish/RAVIX-Flow/releases/tag/v10.0.148)
+[Download RAVIX-Flow with MCP and runtime](https://github.com/ranjanvish/RAVIX-Flow/releases/download/v10.0.149/RAVIX-Flow-Windows.zip) · [Release checksums](https://github.com/ranjanvish/RAVIX-Flow/releases/tag/v10.0.149)
 
 1. Extract the entire ZIP to a permanent folder. Run Setup.cmd. No RAVIX Pro, separate Python or Node installation required.
 2. In chrome://extensions or edge://extensions enable Developer mode, choose Load unpacked and select the extracted folder containing manifest.json. Disable duplicate extensions. Sign in and open https://flow.google.com/.
@@ -17,7 +17,7 @@ The repository URL is a download page. Cloud-only agents need a local execution 
 
 > **Author**: Ranjan Vishwakarma ([@ranjanvish](https://github.com/ranjanvish))  
 > **Repository**: [https://github.com/ranjanvish/RAVIX-Flow](https://github.com/ranjanvish/RAVIX-Flow)  
-> **Version**: `10.0.148`  
+> **Version**: `10.0.149`  
 > **Architecture**: Manifest V3 Google Flow Browser Extension & Agent Automation Bridge
 
 ---
@@ -45,7 +45,7 @@ The repository URL is a download page. Cloud-only agents need a local execution 
 ## Installation & Setup
 
 ### Option 1: Install from Release ZIP (Recommended)
-1. Download `RAVIX-Flow-v10.0.148.zip` from the [Releases](https://github.com/ranjanvish/RAVIX-Flow/releases) page and extract it to a permanent folder.
+1. Download `RAVIX-Flow-v10.0.149.zip` from the [Releases](https://github.com/ranjanvish/RAVIX-Flow/releases) page and extract it to a permanent folder.
 2. Open Google Chrome or Brave and navigate to `chrome://extensions/` (or `brave://extensions/`).
 3. Enable **Developer mode** (toggle in the top-right corner).
 4. Click **Load unpacked** and select the extracted folder (containing `manifest.json`).
